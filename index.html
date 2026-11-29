@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>دراستي</title>
+<style>
+:root{--bg:#f4f5fb;--cd:#fff;--tx:#1b1f2a;--mu:#6b7280;--pr:#4f46e5;--bd:#e3e5ee;--ok:#16a34a;--no:#dc2626;--okb:#dcfce7;--nob:#fee2e2;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12141c;--cd:#1c1f2b;--tx:#eceef5;--mu:#9aa1b2;--pr:#8b85ff;--bd:#2c3040;--okb:#14351f;--nob:#3b1717;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#12141c;--cd:#1c1f2b;--tx:#eceef5;--mu:#9aa1b2;--pr:#8b85ff;--bd:#2c3040;--okb:#14351f;--nob:#3b1717;color-scheme:dark}
+html,body{margin:0;height:auto}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,"Segoe UI",Tahoma,sans-serif;max-width:560px;margin:auto;min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;position:sticky;top:env(safe-area-inset-top,0px);background:var(--pr);color:#fff;padding:14px 16px;font-weight:700;font-size:18px;z-index:5}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--pr);z-index:10}
+main{padding:14px 14px 90px}
+nav{position:fixed;bottom:0;left:0;right:0;max-width:560px;margin:auto;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+nav button{flex:1;border:0;background:none;color:var(--mu);padding:8px 2px;font:inherit;font-size:11px;cursor:pointer}
+nav button span{display:block;font-size:20px}
+nav button.on{color:var(--pr);font-weight:700}
+.card{background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:12px;margin:10px 0;position:relative}
+.tap{cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+input,select,textarea{font:inherit;color:var(--tx);background:var(--cd);border:1px solid var(--bd);border-radius:10px;padding:10px;flex:1;min-width:0;width:100%;box-sizing:border-box}
+textarea{min-height:110px;resize:vertical}
+.row input,.row select{width:auto;flex:1 1 120px}
+.pb,.sb{border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:600;cursor:pointer;background:var(--pr);color:#fff;display:inline-block}
+.sb{background:var(--bd);color:var(--tx)}
+.pb:disabled{opacity:.5}
+.x{border:0;background:none;cursor:pointer;font-size:16px}
+.lk{border:0;background:none;color:var(--pr);font:inherit;cursor:pointer;padding:4px 0}
+.mu{color:var(--mu);font-size:13px}
+.opt{display:block;width:100%;text-align:start;margin-top:8px;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--cd);color:var(--tx);font:inherit;cursor:pointer}
+.opt.ok{background:var(--okb);border-color:var(--ok)}.opt.no{background:var(--nob);border-color:var(--no)}
+.out{white-space:pre-wrap;line-height:1.8}
+.day{margin:16px 0 4px;font-weight:700;color:var(--pr)}
+.err{color:var(--no)}
+h3{margin:10px 0}
+</style></head><body>
+<header><span id="ttl">دراستي</span><button class="x" style="color:#fff" onclick="go('set')">⚙️</button></header>
+<div id="vw" hidden style="position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:20;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 8px"><button class="pb" onclick="$('#vw').hidden=true">إغلاق</button><div id="vc" style="margin-top:8px"></div></div>
+<main id="main"></main>
+<nav>
+<button data-t="lec" onclick="go('lec')"><span>📚</span>المحاضرات</button>
+<button data-t="sch" onclick="go('sch')"><span>🗓️</span>الجدول</button>
+<button data-t="quiz" onclick="go('quiz')"><span>📝</span>اختبار</button>
+<button data-t="sum" onclick="go('sum')"><span>🧾</span>ملخص</button>
+<button data-t="tr" onclick="go('tr')"><span>🌐</span>ترجمة</button>
+</nav>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={subjects:[],sched:[]};
+try{const r=JSON.parse(localStorage.getItem('study')||'null');if(r)S=r}catch(e){}
+const save=()=>{try{localStorage.setItem('study',JSON.stringify(S))}catch(e){}};
+const idb=new Promise((res,rej)=>{const r=indexedDB.open('study',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const fput=async(id,b)=>{(await idb).transaction('f','readwrite').objectStore('f').put(b,id)};
+const fget=id=>idb.then(d=>new Promise(res=>{const q=d.transaction('f').objectStore('f').get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>res()}));
+const fdel=async id=>{(await idb).transaction('f','readwrite').objectStore('f').delete(id)};
+const uid=()=>Math.random().toString(36).slice(2,9);
+let tab='lec',subj=null,ai,Q=[],score=0,sumText='';
+const T={lec:'المحاضرات',sch:'الجدول الأسبوعي',quiz:'اختبار تلقائي',sum:'تلخيص المحاضرات',tr:'الترجمة',set:'الإعدادات'};
+const DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
+const LANGS=['العربية','English','Türkçe','Français','Deutsch','Español','فارسی','کوردی'];
+
+function go(t){tab=t;render()}
+function render(){
+  $('#ttl').textContent=T[tab];
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+  $('#main').innerHTML=({lec:vLec,sch:vSch,quiz:vQuiz,sum:vSum,tr:vTr,set:vSet})[tab]();
+  if(tab==='quiz')fillLec('q');if(tab==='sum')fillLec('m');if(tab==='tr')fillLec('t');
+}
+
+/* ---------- AI helpers ---------- */
+const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
+async function ask(p,json,imgs){
+  const k=localStorage.getItem('apikey');
+  if(!k)throw new Error('أضف مفتاح API من ⚙️ الإعدادات أولاً.');
+  const content=[];
+  for(const b of imgs||[])content.push({type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:await b64(b)}});
+  content.push({type:'text',text:p+(json?'\n\nأعد JSON فقط بدون أي شرح أو علامات markdown.':'')});
+  let r;
+  try{r=await fetch(localStorage.getItem('apiurl')||'https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:4000,messages:[{role:'user',content}]})})}
+  catch(e){throw new Error('تعذر الاتصال بالإنترنت.')}
+  const d=await r.json();
+  if(!r.ok)throw new Error((d.error&&d.error.message)||'خطأ في الاتصال بالخدمة.');
+  const t=d.content.map(x=>x.text||'').join('');
+  return json?JSON.parse(t.replace(/```json|```/g,'').trim()):t;
+}
+function vSet(){
+  return `<div class="card"><b>مفتاح Anthropic API</b><p class="mu">يُستخدم للاختبارات والتلخيص والترجمة، ويُحفظ على جهازك فقط.</p><input id="ak" type="password" placeholder="sk-ant-..." value="${esc(localStorage.getItem('apikey')||'')}"><p class="mu">عنوان خادم وسيط (اختياري)</p><input id="au" placeholder="https://api.anthropic.com/v1/messages" value="${esc(localStorage.getItem('apiurl')||'')}"><div class="row"><button class="pb" onclick="saveSet()">حفظ</button></div></div>`;
+}
+function saveSet(){localStorage.setItem('apikey',$('#ak').value.trim());localStorage.setItem('apiurl',$('#au').value.trim());go('lec')}
+const emsg=e=>e&&e.code==='not_granted'?'لم تتم الموافقة على استخدام الذكاء الاصطناعي.':e&&e.code==='rate_limited'?'عدد الطلبات كبير، حاول بعد قليل.':(e&&e.message)||'حدث خطأ غير متوقع.';
+function loadPdf(){
+  return window.pdfjsLib?Promise.resolve():new Promise((res,rej)=>{
+    const e=document.createElement('script');e.src='pdf.min.js';
+    e.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';res()};
+    e.onerror=()=>rej(new Error('تعذر تحميل قارئ PDF.'));document.head.appendChild(e);
+  });
+}
+async function pdfText(b){
+  await loadPdf();
+  const d=await pdfjsLib.getDocument({data:await b.arrayBuffer()}).promise;let t='';
+  for(let i=1;i<=d.numPages&&t.length<30000;i++){const p=await d.getPage(i);t+=(await p.getTextContent()).items.map(x=>x.str).join(' ')+'\n'}
+  return t;
+}
+async function getText(l){
+  if(l.text)return l.text;
+  const b=await fget(l.id);
+  if(!b)throw new Error('الملف غير موجود، أعد رفعه أو أضف النص يدوياً.');
+  const t=l.type==='pdf'?await pdfText(b):await ask('استخرج كل النص الموجود في الصورة كما هو دون أي إضافة.',false,[b]);
+  if(!t.trim())throw new Error('لم يتم العثور على نص في الملف (قد يكون PDF ممسوحاً ضوئياً).');
+  l.text=t.slice(0,30000);save();return l.text;
+}
+
+/* ---------- lecture picker ---------- */
+function lecSel(p){
+  if(!S.subjects.some(s=>s.lecs.length))return '<p class="mu">أضف مادة ومحاضرة أولاً من قسم المحاضرات.</p>';
+  return `<div class="row"><select id="${p}s" onchange="fillLec('${p}')">${S.subjects.filter(s=>s.lecs.length).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select><select id="${p}l"></select></div>`;
+}
+function fillLec(p){
+  const e=$('#'+p+'s');if(!e)return;
+  const s=S.subjects.find(x=>x.id===e.value);
+  $('#'+p+'l').innerHTML=(s?s.lecs:[]).map(l=>`<option value="${l.id}">${esc(l.name)}</option>`).join('');
+}
+function curLec(p){
+  const e=$('#'+p+'l');if(!e)return null;
+  for(const s of S.subjects){const l=s.lecs.find(x=>x.id===e.value);if(l)return l}
+  return null;
+}
+
+/* ---------- lectures ---------- */
+function vLec(){
+  if(!subj){
+    return `<div class="row"><input id="ns" placeholder="اسم المادة (مثال: الفيزياء)"><button class="pb" onclick="addSub()">إضافة مادة</button></div>`+
+    (S.subjects.length?S.subjects.map(s=>`<div class="card tap" onclick="subj='${s.id}';render()"><div><b>${esc(s.name)}</b><div class="mu">${s.lecs.length} محاضرة</div></div><button class="x" onclick="event.stopPropagation();delSub('${s.id}')">🗑</button></div>`).join(''):'<p class="mu">لا توجد مواد بعد. أضف مادتك الأولى.</p>');
+  }
+  const s=S.subjects.find(x=>x.id===subj);
+  if(!s){subj=null;return vLec()}
+  return `<button class="lk" onclick="subj=null;render()">→ كل المواد</button><h3>${esc(s.name)}</h3>
+  <label class="pb">＋ رفع محاضرة (PDF أو صورة)<input type="file" accept="application/pdf,image/*" multiple hidden onchange="upl(this)"></label>
+  <details class="card"><summary>＋ إضافة محاضرة كنص</summary><div class="row"><input id="tn" placeholder="عنوان المحاضرة"></div><textarea id="tt" placeholder="الصق نص المحاضرة هنا"></textarea><div class="row"><button class="pb" onclick="addTxt()">حفظ</button></div></details>`+
+  (s.lecs.length?s.lecs.map(l=>`<div class="card tap"><div>${l.type==='pdf'?'📄':l.type==='img'?'🖼️':'📝'} <b>${esc(l.name)}</b><div class="mu">${l.text?'✓ جاهزة للاختبار والتلخيص':'سيتم استخراج النص عند الحاجة'}</div></div><span>${l.type!=='txt'?`<button class="x" onclick="openF('${l.id}')">👁</button>`:''}<button class="x" onclick="delLec('${l.id}')">🗑</button></span></div>`).join(''):'<p class="mu">لا توجد محاضرات في هذه المادة.</p>');
+}
+function addSub(){const n=$('#ns').value.trim();if(!n)return;S.subjects.push({id:uid(),name:n,lecs:[]});save();render()}
+function delSub(id){if(confirm('حذف المادة وكل محاضراتها؟')){S.subjects.filter(s=>s.id===id).forEach(s=>s.lecs.forEach(l=>fdel(l.id)));S.subjects=S.subjects.filter(s=>s.id!==id);save();render()}}
+function upl(inp){
+  const s=S.subjects.find(x=>x.id===subj);
+  [...inp.files].forEach(f=>{const id=uid();fput(id,f);s.lecs.push({id,name:f.name.replace(/\.[^.]+$/,''),type:f.type.includes('pdf')?'pdf':'img'})});
+  save();render();
+}
+function addTxt(){
+  const t=$('#tt').value.trim();if(!t)return;
+  S.subjects.find(x=>x.id===subj).lecs.push({id:uid(),name:$('#tn').value.trim()||'محاضرة نصية',type:'txt',text:t.slice(0,30000)});save();render();
+}
+function delLec(id){const s=S.subjects.find(x=>x.id===subj);s.lecs=s.lecs.filter(l=>l.id!==id);fdel(id);save();render()}
+async function openF(id){
+  let l;S.subjects.forEach(x=>x.lecs.forEach(y=>{if(y.id===id)l=y}));
+  const b=await fget(id);if(!b)return;
+  $('#vw').hidden=false;const c=$('#vc');c.innerHTML='';
+  try{
+    if(l.type==='img'){const i=new Image();i.src=URL.createObjectURL(b);i.style.width='100%';c.appendChild(i);return}
+    await loadPdf();const d=await pdfjsLib.getDocument({data:await b.arrayBuffer()}).promise;
+    for(let n=1;n<=d.numPages;n++){const p=await d.getPage(n),vp=p.getViewport({scale:1.5}),cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;cv.style.cssText='width:100%;margin-bottom:8px';c.appendChild(cv);await p.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise}
+  }catch(e){c.textContent='تعذر عرض الملف.'}
+}
+
+/* ---------- schedule ---------- */
+function vSch(){
+  const sn=S.subjects.map(s=>`<option value="${esc(s.name)}">`).join('');
+  const rows=DAYS.map(d=>{
+    const it=S.sched.filter(x=>x.day===d).sort((a,b)=>a.from.localeCompare(b.from));
+    return it.length?`<div class="day">${d}</div>`+it.map(x=>`<div class="card tap"><div><b>${esc(x.subject)}</b><div class="mu">🕒 ${esc(x.from)} – ${esc(x.to)} · 🏫 ${esc(x.hall||'—')}<br>👤 ${esc(x.lect||'—')}</div></div><button class="x" onclick="delSch('${x.id}')">🗑</button></div>`).join(''):'';
+  }).join('');
+  return `<div class="card"><datalist id="sl">${sn}</datalist>
+  <div class="row"><input id="sj" list="sl" placeholder="المادة"><select id="sd">${DAYS.map(d=>`<option>${d}</option>`).join('')}</select></div>
+  <div class="row"><input id="sh" placeholder="القاعة"><input id="sp" placeholder="المحاضر"></div>
+  <div class="row"><label class="mu" style="flex:1">من<input id="sf" type="time" value="08:00"></label><label class="mu" style="flex:1">إلى<input id="st" type="time" value="09:30"></label></div>
+  <button class="pb" onclick="addSch()">إضافة إلى الجدول</button></div>`+(rows||'<p class="mu">الجدول فارغ.</p>');
+}
+function addSch(){
+  const s=$('#sj').value.trim();if(!s)return;
+  S.sched.push({id:uid(),subject:s,day:$('#sd').value,hall:$('#sh').value.trim(),lect:$('#sp').value.trim(),from:$('#sf').value,to:$('#st').value});save();render();
+}
+function delSch(id){S.sched=S.sched.filter(x=>x.id!==id);save();render()}
+
+/* ---------- quiz ---------- */
+function vQuiz(){
+  return lecSel('q')+`<div class="row"><select id="qt"><option value="both">اختيار من متعدد + صح/خطأ</option><option value="mcq">اختيار من متعدد فقط</option><option value="tf">صح/خطأ فقط</option></select><select id="qn"><option>5</option><option>10</option><option>15</option></select></div>
+  <button class="pb" id="qb" onclick="genQ()">إنشاء الاختبار</button><div id="qout">${Q.length?'':''}</div>`;
+}
+async function genQ(){
+  const l=curLec('q');if(!l)return;
+  const b=$('#qb'),o=$('#qout');b.disabled=true;o.innerHTML='<p class="mu">جارٍ قراءة المحاضرة وإنشاء الأسئلة…</p>';
+  try{
+    const t=await getText(l),ty=$('#qt').value,n=$('#qn').value;
+    const kind=ty==='mcq'?'كلها اختيار من متعدد (mcq)':ty==='tf'?'كلها صح/خطأ (tf)':'مزيج من mcq وtf';
+    Q=await ask(`أنشئ ${n} أسئلة اختبار من نص المحاضرة التالية فقط، ${kind}، بنفس لغة المحاضرة. أعد JSON فقط: مصفوفة عناصرها {"type":"mcq","q":"...","options":["..","..","..",".."],"answer":0,"why":"شرح قصير"} أو {"type":"tf","q":"...","answer":true,"why":"شرح قصير"}. في mcq الجواب هو رقم الخيار الصحيح.\n\nالمحاضرة:\n${t.slice(0,20000)}`,true);
+    Q=Q.filter(q=>q&&q.q).map(q=>q.type==='tf'?{...q,options:['صح','خطأ'],a:(q.answer===true||q.answer==='true')?0:1}:{...q,a:+q.answer});
+    score=0;showQ();
+  }catch(e){o.innerHTML=`<p class="err">${esc(emsg(e))}</p>`}
+  b.disabled=false;
+}
+function showQ(){
+  $('#qout').innerHTML=Q.map((q,i)=>`<div class="card"><b>${i+1}. ${esc(q.q)}</b>${q.options.map((x,j)=>`<button class="opt" id="o${i}_${j}" onclick="pick(${i},${j})">${esc(x)}</button>`).join('')}<div class="mu" id="w${i}"></div></div>`).join('')+'<div class="card" id="sc"></div>';
+}
+function pick(i,j){
+  const q=Q[i];if(q.done)return;q.done=1;
+  $(`#o${i}_${q.a}`).classList.add('ok');
+  if(j===q.a)score++;else $(`#o${i}_${j}`).classList.add('no');
+  $('#w'+i).textContent=q.why||'';
+  $('#sc').textContent=`النتيجة: ${score} من ${Q.filter(x=>x.done).length} (إجمالي الأسئلة ${Q.length})`;
+}
+
+/* ---------- summary ---------- */
+function vSum(){
+  return lecSel('m')+`<div class="row"><select id="mm"><option value="قصير في نقاط (5-7 نقاط)">ملخص قصير</option><option value="متوسط مع عناوين فرعية">ملخص متوسط</option><option value="مفصل يغطي كل الأفكار والمصطلحات المهمة">ملخص مفصل</option></select></div>
+  <button class="pb" id="mb" onclick="genSum()">لخّص المحاضرة</button><div id="mout"></div>`;
+}
+async function genSum(){
+  const l=curLec('m');if(!l)return;
+  const b=$('#mb'),o=$('#mout');b.disabled=true;o.innerHTML='<p class="mu">جارٍ التلخيص…</p>';
+  try{
+    const t=await getText(l);
+    sumText=await ask(`لخّص المحاضرة التالية تلخيصاً ${$('#mm').value} بنفس لغة النص. استخدم نصاً عادياً بدون رموز markdown، واستعمل "•" للنقاط.\n\n${t.slice(0,20000)}`);
+    o.innerHTML=`<div class="card out" id="so"></div><div class="row"><select id="sl2">${LANGS.map(x=>`<option>${x}</option>`).join('')}</select><button class="sb" onclick="trSum()">ترجمة الملخص</button><button class="sb" onclick="navigator.clipboard&&navigator.clipboard.writeText(sumText)">نسخ</button></div>`;
+    $('#so').textContent=sumText;
+  }catch(e){o.innerHTML=`<p class="err">${esc(emsg(e))}</p>`}
+  b.disabled=false;
+}
+async function trSum(){
+  const so=$('#so');so.textContent='جارٍ الترجمة…';
+  try{sumText=await ask(`ترجم النص التالي إلى ${$('#sl2').value} مع الحفاظ على التنسيق. أعد الترجمة فقط:\n\n${sumText}`);so.textContent=sumText}
+  catch(e){so.textContent=emsg(e)}
+}
+
+/* ---------- translate ---------- */
+function vTr(){
+  return `<textarea id="ti" placeholder="اكتب أو الصق النص المراد ترجمته"></textarea>
+  <div class="row"><select id="tl">${LANGS.map(x=>`<option>${x}</option>`).join('')}</select><button class="pb" id="tb" onclick="doTr()">ترجمة</button></div>
+  <div class="card out mu" id="tout">ستظهر الترجمة هنا.</div>
+  <details class="card"><summary>ترجمة جزء من محاضرة</summary>${lecSel('t')}<button class="sb" onclick="useLec()">استخدام نص المحاضرة</button></details>`;
+}
+async function doTr(){
+  const t=$('#ti').value.trim();if(!t)return;
+  const b=$('#tb'),o=$('#tout');b.disabled=true;o.textContent='جارٍ الترجمة…';
+  try{o.textContent=await ask(`ترجم النص التالي إلى ${$('#tl').value} ترجمة دقيقة وطبيعية. أعد الترجمة فقط:\n\n${t.slice(0,8000)}`)}
+  catch(e){o.textContent=emsg(e)}
+  b.disabled=false;
+}
+async function useLec(){
+  fillLec('t');const l=curLec('t');if(!l)return;
+  try{$('#ti').value=(await getText(l)).slice(0,3000)}catch(e){$('#tout').textContent=emsg(e)}
+}
+render();
+document.addEventListener('change',e=>{if(e.target.id==='ts')fillLec('t')});
+setTimeout(()=>{if(tab==='tr')fillLec('t')},0);
+</script></body></html>
