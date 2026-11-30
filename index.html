@@ -33,11 +33,38 @@ textarea{min-height:110px;resize:vertical}
 .day{margin:16px 0 4px;font-weight:700;color:var(--pr)}
 .err{color:var(--no)}
 h3{margin:10px 0}
+
+header{background:linear-gradient(135deg,#4f46e5,#7c3aed)}body::before{background:#4f46e5}
+nav button{font-size:10px}nav button span{font-size:19px}
+.card{border-radius:18px;box-shadow:0 2px 10px rgba(20,20,60,.06)}
+.hero{background:linear-gradient(135deg,#4f46e5,#7c3aed 60%,#a855f7);color:#fff;border-radius:24px;padding:20px;margin-bottom:14px;box-shadow:0 10px 24px rgba(99,70,229,.35)}
+.hero h2{margin:2px 0 4px;font-size:26px}.hero p{margin:0;opacity:.9}.mu2{opacity:.85;font-size:14px}
+.stats{display:flex;gap:10px;margin-top:16px}.stats div{flex:1;background:rgba(255,255,255,.18);border-radius:14px;padding:10px;text-align:center;font-size:12px}.stats b{display:block;font-size:20px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{border:0;border-radius:18px;color:#fff;font:inherit;font-weight:700;padding:16px 10px;text-align:center;cursor:pointer;box-shadow:0 6px 14px rgba(0,0,0,.15)}
+.tile span{display:block;font-size:28px;margin-bottom:6px}.tile:last-child{grid-column:span 2}
+.sec{font-weight:700;margin:20px 0 6px;font-size:16px}
+.scroll{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+.chip{flex:0 0 130px;border-radius:16px;color:#fff;padding:14px;cursor:pointer;font-weight:700}.chip small{display:block;opacity:.85;font-weight:400;margin-top:4px}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sc{border-radius:18px;color:#fff;padding:16px;cursor:pointer;position:relative;min-height:84px}
+.sc small{display:block;opacity:.85}.sc .x{position:absolute;top:6px;left:6px;color:#fff}
+.ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--bd);font-size:20px;flex:none}
+.fab{position:fixed;left:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:6;border:0;border-radius:28px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font:inherit;font-weight:700;padding:14px 20px;box-shadow:0 8px 20px rgba(99,70,229,.45);cursor:pointer}
+#shw{position:fixed;inset:0;z-index:30}
+.back{position:absolute;inset:0;background:rgba(0,0,0,.5)}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-width:560px;margin:auto;background:var(--cd);border-radius:24px 24px 0 0;padding:20px 16px calc(16px + env(safe-area-inset-bottom,0px));max-height:85vh;overflow:auto}
+.sheet input,.sheet textarea{margin:6px 0}.sheet textarea{min-height:80px}
+.filepick{display:block;text-align:center;margin:8px 0;cursor:pointer}
+.hero h2{font-size:21px;line-height:1.6;margin:0 0 6px}
+.credit{text-align:center;color:var(--mu);font-size:11px;margin:28px 0 4px}
 </style></head><body>
 <header><span id="ttl">دراستي</span></header>
 <div id="vw" hidden style="position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:20;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 8px"><button class="pb" onclick="$('#vw').hidden=true">إغلاق</button><div id="vc" style="margin-top:8px"></div></div>
 <main id="main"></main>
+<div id="shw" hidden><div class="back" onclick="closeSh()"></div><div class="sheet" id="shc"></div></div>
 <nav>
+<button data-t="home" onclick="go('home')"><span>🏠</span>الرئيسية</button>
 <button data-t="lec" onclick="go('lec')"><span>📚</span>المحاضرات</button>
 <button data-t="sch" onclick="go('sch')"><span>🗓️</span>الجدول</button>
 <button data-t="quiz" onclick="go('quiz')"><span>📝</span>اختبار</button>
@@ -55,16 +82,16 @@ const fput=async(id,b)=>{(await idb).transaction('f','readwrite').objectStore('f
 const fget=id=>idb.then(d=>new Promise(res=>{const q=d.transaction('f').objectStore('f').get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>res()}));
 const fdel=async id=>{(await idb).transaction('f','readwrite').objectStore('f').delete(id)};
 const uid=()=>Math.random().toString(36).slice(2,9);
-let tab='lec',subj=null,ai,Q=[],score=0,sumText='';
-const T={lec:'المحاضرات',sch:'الجدول الأسبوعي',quiz:'اختبار تلقائي',sum:'تلخيص المحاضرات',tr:'الترجمة'};
+let tab='home',subj=null,ai,Q=[],score=0,sumText='';
+const T={home:'الرئيسية',lec:'المحاضرات',sch:'الجدول الأسبوعي',quiz:'اختبار تلقائي',sum:'تلخيص المحاضرات',tr:'الترجمة'};
 const DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
 const LANGS=['العربية','English','Türkçe','Français','Deutsch','Español','فارسی'];
 
-function go(t){tab=t;render()}
+function go(t){tab=t;if(t==='lec')subj=null;render();window.scrollTo(0,0)}
 function render(){
   $('#ttl').textContent=T[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-  $('#main').innerHTML=({lec:vLec,sch:vSch,quiz:vQuiz,sum:vSum,tr:vTr})[tab]();
+  $('#main').innerHTML=({home:vHome,lec:vLec,sch:vSch,quiz:vQuiz,sum:vSum,tr:vTr})[tab]();
   if(tab==='quiz')fillLec('q');if(tab==='sum')fillLec('m');if(tab==='tr')fillLec('t');
 }
 
@@ -154,7 +181,7 @@ async function translateText(t,to,from){
     return out.join(' ');
   }catch(e){throw new Error('تعذرت الترجمة. تحتاج الترجمة إلى اتصال بالإنترنت أول مرة لتحميل نموذج اللغة.')}
 }
-const emsg=e=>e&&e.code==='not_granted'?'لم تتم الموافقة على استخدام الذكاء الاصطناعي.':e&&e.code==='rate_limited'?'عدد الطلبات كبير، حاول بعد قليل.':(e&&e.message)||'حدث خطأ غير متوقع.';
+const emsg=e=>(e&&e.message)||'حدث خطأ غير متوقع.';
 function loadPdf(){
   return window.pdfjsLib?Promise.resolve():new Promise((res,rej)=>{
     const e=document.createElement('script');e.src='pdf.min.js';
@@ -193,29 +220,62 @@ function curLec(p){
   return null;
 }
 
+/* ---------- sheets ---------- */
+const COL=['linear-gradient(135deg,#6366f1,#8b5cf6)','linear-gradient(135deg,#0ea5e9,#38bdf8)','linear-gradient(135deg,#f59e0b,#fb923c)','linear-gradient(135deg,#10b981,#34d399)','linear-gradient(135deg,#ec4899,#f472b6)','linear-gradient(135deg,#14b8a6,#06b6d4)'];
+function openSh(h){$('#shc').innerHTML=h;$('#shw').hidden=false}
+function closeSh(){$('#shw').hidden=true}
+function openSubj(id){subj=id;tab='lec';render();window.scrollTo(0,0)}
+
+/* ---------- home ---------- */
+function vHome(){
+  const nl=S.subjects.reduce((a,s)=>a+s.lecs.length,0),d=DAYS[(new Date().getDay()+1)%7];
+  const td=S.sched.filter(x=>x.day===d).sort((a,b)=>a.from.localeCompare(b.from));
+  const act=[['lec','📚','المحاضرات','#6366f1,#8b5cf6'],['sch','🗓️','الجدول','#0ea5e9,#38bdf8'],['quiz','📝','اختبار','#f59e0b,#fb923c'],['sum','🧾','ملخص','#10b981,#34d399'],['tr','🌐','ترجمة','#ec4899,#f472b6']];
+  return `<div class="hero"><h2>احفظ محاضراتك وابدأ بتلخيصها وترجمتها</h2><p>${d} · ${td.length?`لديك ${td.length} محاضرة اليوم`:'لا توجد محاضرات اليوم'}</p>
+  <div class="stats"><div><b>${S.subjects.length}</b>مواد</div><div><b>${nl}</b>محاضرات</div><div><b>${S.sched.length}</b>حصص أسبوعية</div></div></div>
+  <div class="grid">${act.map(a=>`<button class="tile" style="background:linear-gradient(135deg,${a[3]})" onclick="go('${a[0]}')"><span>${a[1]}</span>${a[2]}</button>`).join('')}</div>
+  <div class="sec">جدول اليوم</div>`+
+  (td.length?td.map(x=>`<div class="card tap"><div style="display:flex;gap:10px;align-items:center"><div class="ic">🕒</div><div><b>${esc(x.subject)}</b><div class="mu">${esc(x.from)} – ${esc(x.to)} · ${esc(x.hall||'—')}</div></div></div><span class="mu">${esc(x.lect||'')}</span></div>`).join(''):'<div class="card mu">لا توجد حصص اليوم، استمتع بوقتك 🎉</div>')+
+  `<div class="sec">موادي</div>`+
+  (S.subjects.length?`<div class="scroll">${S.subjects.map((s,i)=>`<div class="chip" style="background:${COL[i%6]}" onclick="openSubj('${s.id}')">📘 ${esc(s.name)}<small>${s.lecs.length} محاضرة</small></div>`).join('')}</div>`:'<div class="card mu">ابدأ بإضافة مادتك الأولى من الزر أدناه.</div>')+
+  `<div class="credit">تطوير وتصميم : حسين الفيصلي</div><button class="fab" onclick="addSubSheet()">＋ مادة</button>`;
+}
+
 /* ---------- lectures ---------- */
 function vLec(){
   if(!subj){
-    return `<div class="row"><input id="ns" placeholder="اسم المادة (مثال: الفيزياء)"><button class="pb" onclick="addSub()">إضافة مادة</button></div>`+
-    (S.subjects.length?S.subjects.map(s=>`<div class="card tap" onclick="subj='${s.id}';render()"><div><b>${esc(s.name)}</b><div class="mu">${s.lecs.length} محاضرة</div></div><button class="x" onclick="event.stopPropagation();delSub('${s.id}')">🗑</button></div>`).join(''):'<p class="mu">لا توجد مواد بعد. أضف مادتك الأولى.</p>');
+    return `<button class="pb" onclick="addSubSheet()" style="width:100%">＋ مادة جديدة</button><div class="sg" style="margin-top:12px">`+
+    S.subjects.map((s,i)=>`<div class="sc" style="background:${COL[i%6]}" onclick="openSubj('${s.id}')"><button class="x" onclick="event.stopPropagation();delSub('${s.id}')">🗑</button><div style="font-size:26px">📘</div><b>${esc(s.name)}</b><small>${s.lecs.length} محاضرة</small></div>`).join('')+`</div>`+(S.subjects.length?'':'<p class="mu">لا توجد مواد بعد. أضف مادتك الأولى.</p>');
   }
   const s=S.subjects.find(x=>x.id===subj);
   if(!s){subj=null;return vLec()}
-  return `<button class="lk" onclick="subj=null;render()">→ كل المواد</button><h3>${esc(s.name)}</h3>
-  <label class="pb">＋ رفع محاضرة (PDF أو صورة)<input type="file" accept="application/pdf,image/*" multiple hidden onchange="upl(this)"></label>
-  <details class="card"><summary>＋ إضافة محاضرة كنص</summary><div class="row"><input id="tn" placeholder="عنوان المحاضرة"></div><textarea id="tt" placeholder="الصق نص المحاضرة هنا"></textarea><div class="row"><button class="pb" onclick="addTxt()">حفظ</button></div></details>`+
-  (s.lecs.length?s.lecs.map(l=>`<div class="card tap"><div>${l.type==='pdf'?'📄':l.type==='img'?'🖼️':'📝'} <b>${esc(l.name)}</b><div class="mu">${l.text?'✓ جاهزة للاختبار والتلخيص':'سيتم استخراج النص عند الحاجة'}</div></div><span>${l.type!=='txt'?`<button class="x" onclick="openF('${l.id}')">👁</button>`:''}<button class="x" onclick="delLec('${l.id}')">🗑</button></span></div>`).join(''):'<p class="mu">لا توجد محاضرات في هذه المادة.</p>');
+  return `<button class="lk" onclick="subj=null;render()">→ كل المواد</button><h3>${esc(s.name)}</h3>`+
+  (s.lecs.length?s.lecs.map(l=>`<div class="card tap"><div style="display:flex;gap:10px;align-items:center"><div class="ic">${l.type==='pdf'?'📄':l.type==='img'?'🖼️':'📝'}</div><div><b>${esc(l.name)}</b><div class="mu">${l.text?'✓ جاهزة للاختبار والتلخيص':'سيتم استخراج النص عند الحاجة'}</div></div></div><span>${l.type!=='txt'?`<button class="x" onclick="openF('${l.id}')">👁</button>`:''}<button class="x" onclick="delLec('${l.id}')">🗑</button></span></div>`).join(''):'<p class="mu">لا توجد محاضرات في هذه المادة.</p>')+
+  `<button class="fab" onclick="addLecSheet()">＋ محاضرة</button>`;
 }
-function addSub(){const n=$('#ns').value.trim();if(!n)return;S.subjects.push({id:uid(),name:n,lecs:[]});save();render()}
+function addSubSheet(){openSh(`<h3>مادة جديدة</h3><input id="ns" placeholder="اسم المادة (إجباري)" oninput="$('#nb').disabled=!this.value.trim()"><div class="row"><button class="pb" id="nb" onclick="addSub()" disabled>إضافة</button><button class="sb" onclick="closeSh()">إلغاء</button></div>`);setTimeout(()=>$('#ns')&&$('#ns').focus(),50)}
+function addSub(){const n=$('#ns').value.trim();if(!n)return;S.subjects.push({id:uid(),name:n,lecs:[]});save();closeSh();render()}
 function delSub(id){if(confirm('حذف المادة وكل محاضراتها؟')){S.subjects.filter(s=>s.id===id).forEach(s=>s.lecs.forEach(l=>fdel(l.id)));S.subjects=S.subjects.filter(s=>s.id!==id);save();render()}}
-function upl(inp){
-  const s=S.subjects.find(x=>x.id===subj);
-  [...inp.files].forEach(f=>{const id=uid();fput(id,f);s.lecs.push({id,name:f.name.replace(/\.[^.]+$/,''),type:f.type.includes('pdf')?'pdf':'img'})});
-  save();render();
+let pend=null;
+function addLecSheet(){
+  pend=null;
+  openSh(`<h3>إضافة محاضرة</h3>
+  <input id="ln" placeholder="اسم المحاضرة (إجباري)" oninput="chk()">
+  <label class="sb filepick">📎 اختيار ملف (PDF أو صورة)<input type="file" accept="application/pdf,image/*" hidden onchange="pickF(this)"></label><div id="fn" class="mu"></div>
+  <textarea id="lt" placeholder="أو الصق نص المحاضرة هنا (اختياري)" oninput="chk()"></textarea>
+  <p class="err" id="le"></p>
+  <div class="row"><button class="pb" id="lsv" onclick="saveLec()" disabled>حفظ</button><button class="sb" onclick="closeSh()">إلغاء</button></div>`);
 }
-function addTxt(){
-  const t=$('#tt').value.trim();if(!t)return;
-  S.subjects.find(x=>x.id===subj).lecs.push({id:uid(),name:$('#tn').value.trim()||'محاضرة نصية',type:'txt',text:t.slice(0,30000)});save();render();
+function pickF(i){pend=i.files[0]||null;$('#fn').textContent=pend?'✓ '+pend.name:'';chk()}
+function chk(){$('#lsv').disabled=!($('#ln').value.trim()&&(pend||$('#lt').value.trim()));$('#le').textContent=''}
+function saveLec(){
+  const n=$('#ln').value.trim(),t=$('#lt').value.trim();
+  if(!n){$('#le').textContent='اسم المحاضرة مطلوب.';return}
+  if(!pend&&!t){$('#le').textContent='اختر ملفاً أو الصق نصاً.';return}
+  const id=uid(),l={id,name:n,type:pend?(pend.type.includes('pdf')?'pdf':'img'):'txt'};
+  if(pend)fput(id,pend);
+  if(t)l.text=t.slice(0,30000);
+  S.subjects.find(x=>x.id===subj).lecs.push(l);save();closeSh();render();
 }
 function delLec(id){const s=S.subjects.find(x=>x.id===subj);s.lecs=s.lecs.filter(l=>l.id!==id);fdel(id);save();render()}
 async function openF(id){
