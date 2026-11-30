@@ -34,7 +34,7 @@ textarea{min-height:110px;resize:vertical}
 .err{color:var(--no)}
 h3{margin:10px 0}
 </style></head><body>
-<header><span id="ttl">دراستي</span><button class="x" style="color:#fff" onclick="go('set')">⚙️</button></header>
+<header><span id="ttl">دراستي</span></header>
 <div id="vw" hidden style="position:fixed;inset:0;background:var(--bg);overflow:auto;z-index:20;padding:calc(env(safe-area-inset-top,0px) + 8px) 8px 8px"><button class="pb" onclick="$('#vw').hidden=true">إغلاق</button><div id="vc" style="margin-top:8px"></div></div>
 <main id="main"></main>
 <nav>
@@ -56,38 +56,104 @@ const fget=id=>idb.then(d=>new Promise(res=>{const q=d.transaction('f').objectSt
 const fdel=async id=>{(await idb).transaction('f','readwrite').objectStore('f').delete(id)};
 const uid=()=>Math.random().toString(36).slice(2,9);
 let tab='lec',subj=null,ai,Q=[],score=0,sumText='';
-const T={lec:'المحاضرات',sch:'الجدول الأسبوعي',quiz:'اختبار تلقائي',sum:'تلخيص المحاضرات',tr:'الترجمة',set:'الإعدادات'};
+const T={lec:'المحاضرات',sch:'الجدول الأسبوعي',quiz:'اختبار تلقائي',sum:'تلخيص المحاضرات',tr:'الترجمة'};
 const DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
-const LANGS=['العربية','English','Türkçe','Français','Deutsch','Español','فارسی','کوردی'];
+const LANGS=['العربية','English','Türkçe','Français','Deutsch','Español','فارسی'];
 
 function go(t){tab=t;render()}
 function render(){
   $('#ttl').textContent=T[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-  $('#main').innerHTML=({lec:vLec,sch:vSch,quiz:vQuiz,sum:vSum,tr:vTr,set:vSet})[tab]();
+  $('#main').innerHTML=({lec:vLec,sch:vSch,quiz:vQuiz,sum:vSum,tr:vTr})[tab]();
   if(tab==='quiz')fillLec('q');if(tab==='sum')fillLec('m');if(tab==='tr')fillLec('t');
 }
 
 /* ---------- AI helpers ---------- */
-const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
-async function ask(p,json,imgs){
-  const k=localStorage.getItem('apikey');
-  if(!k)throw new Error('أضف مفتاح API من ⚙️ الإعدادات أولاً.');
-  const content=[];
-  for(const b of imgs||[])content.push({type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:await b64(b)}});
-  content.push({type:'text',text:p+(json?'\n\nأعد JSON فقط بدون أي شرح أو علامات markdown.':'')});
-  let r;
-  try{r=await fetch(localStorage.getItem('apiurl')||'https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-sonnet-5-5',max_tokens:4000,messages:[{role:'user',content}]})})}
-  catch(e){throw new Error('تعذر الاتصال بالإنترنت.')}
-  const d=await r.json();
-  if(!r.ok)throw new Error((d.error&&d.error.message)||'خطأ في الاتصال بالخدمة.');
-  const t=d.content.map(x=>x.text||'').join('');
-  return json?JSON.parse(t.replace(/```json|```/g,'').trim()):t;
+const loadJs=u=>new Promise((res,rej)=>{const e=document.createElement('script');e.src=u;e.onload=res;e.onerror=()=>rej(new Error('يلزم اتصال بالإنترنت لقراءة النص من الصور (عند أول استخدام فقط).'));document.head.appendChild(e)});
+async function ocr(b){
+  if(!window.Tesseract)await loadJs('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+  const r=await Tesseract.recognize(b,'ara+eng');return r.data.text;
 }
-function vSet(){
-  return `<div class="card"><b>مفتاح Anthropic API</b><p class="mu">يُستخدم للاختبارات والتلخيص والترجمة، ويُحفظ على جهازك فقط.</p><input id="ak" type="password" placeholder="sk-ant-..." value="${esc(localStorage.getItem('apikey')||'')}"><p class="mu">عنوان خادم وسيط (اختياري)</p><input id="au" placeholder="https://api.anthropic.com/v1/messages" value="${esc(localStorage.getItem('apiurl')||'')}"><div class="row"><button class="pb" onclick="saveSet()">حفظ</button></div></div>`;
+/* ---------- محرك التلخيص والأسئلة (محلي بالكامل) ---------- */
+const norm=w=>w.toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/^ال(?=.{3})/,'');
+const WRE=/[\u0600-\u06FF]+|[A-Za-z][A-Za-z\-]*/g;
+const STOP=new Set(('في من على الى عن هذا هذه ذلك تلك التي الذي الذين اللذان ان انه انها كان كانت يكون تكون هو هي هم هن ما لا او ثم قد كل بعض بين عند عندما حيث اذا لم لن مع كما ايضا غير اي هناك وهو وهي حتى منذ خلال بعد قبل فقط جدا اما اذ لكن بل ليس ليست نحن انا انت انتم يمكن يتم تم عليه عليها منه منها فيه فيها به بها له لها لهم كذلك مثل حول دون ضمن نحو عبر لدى كلا ذات ذو '+
+'the a an of to in and or is are was were be been for on with as by at from that this these those it its which who whom can may will would should have has had not but if then than also such into more most other some any each their there they them he she we you i')
+  .split(/\s+/).filter(Boolean).map(norm));
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function sents(t){
+  const out=[];
+  t.replace(/\s+/g,' ').split(/(?<=[.!?؟؛])\s+/).forEach(s=>{
+    s=s.trim();const w=s.split(' ');
+    if(w.length>45){for(let i=0;i<w.length;i+=25)out.push(w.slice(i,i+25).join(' '))}else out.push(s);
+  });
+  return out.filter(s=>s.split(' ').length>=6&&s.length<400);
 }
-function saveSet(){localStorage.setItem('apikey',$('#ak').value.trim());localStorage.setItem('apiurl',$('#au').value.trim());go('lec')}
+function stats(ss){
+  const f={},surf={};
+  ss.forEach(s=>(s.match(WRE)||[]).forEach(w=>{const n=norm(w);if(n.length<3||STOP.has(n))return;f[n]=(f[n]||0)+1;if(!surf[n]||(/^ال/.test(w)&&!/^ال/.test(surf[n])))surf[n]=w}));
+  return{f,surf};
+}
+function summarize(t,mode){
+  const ss=sents(t),{f,surf}=stats(ss),keys=Object.keys(f);
+  if(ss.length<3||!keys.length)throw new Error('النص قصير جداً للتلخيص.');
+  const mx=Math.max(...keys.map(k=>f[k]));
+  const sc=ss.map((s,i)=>{const w=(s.match(WRE)||[]).map(norm).filter(x=>f[x]);let v=w.reduce((a,x)=>a+f[x]/mx,0)/Math.sqrt(w.length+4);if(i<3)v*=1.3;return{i,s,v}});
+  const cap={short:7,mid:14,long:25}[mode],k=Math.min(cap,Math.max(3,Math.round(ss.length*({short:.1,mid:.2,long:.35}[mode]))));
+  const top=sc.sort((a,b)=>b.v-a.v).slice(0,k).sort((a,b)=>a.i-b.i);
+  const kw=keys.filter(x=>x.length>=4).sort((a,b)=>f[b]-f[a]).slice(0,8).map(x=>surf[x]);
+  return 'الملخص:\n'+top.map(x=>'• '+x.s).join('\n')+(kw.length?'\n\nأهم المصطلحات:\n'+kw.join('، '):'');
+}
+function makeQuiz(t,type,n){
+  const ss=sents(t),{f,surf}=stats(ss);
+  const okw=w=>/^ال/.test(w)||/^[A-Za-z]/.test(w);
+  const pool=Object.keys(f).filter(k=>k.length>=4&&okw(surf[k])).sort((a,b)=>f[b]-f[a]).slice(0,60);
+  if(pool.length<4)return[];
+  const Qs=[],seen=new Set();let k=0;
+  for(const s of shuffle(ss.filter(s=>{const c=(s.match(WRE)||[]).length;return c>=8&&c<=40}))){
+    if(Qs.length>=n)break;
+    const toks=[...s.matchAll(WRE)];
+    const cands=toks.filter((m,i)=>i>0&&okw(m[0])&&pool.includes(norm(m[0]))).sort((a,b)=>f[norm(b[0])]-f[norm(a[0])]);
+    if(!cands.length)continue;
+    const m=cands[0],key=norm(m[0]),right=m[0];
+    if(seen.has(key))continue;seen.add(key);
+    const ar=/[\u0600-\u06FF]/.test(right);
+    const dis=shuffle(pool.filter(p=>p!==key).map(p=>surf[p]).filter(w=>w!==right&&/[\u0600-\u06FF]/.test(w)===ar)).sort((a,b)=>Math.abs(a.length-right.length)-Math.abs(b.length-right.length)).slice(0,6);
+    const mode=type==='mcq'?'mcq':type==='tf'?'tf':(k++%2?'tf':'mcq');
+    if(mode==='mcq'&&dis.length>=3){
+      const opts=shuffle([right,...shuffle(dis).slice(0,3)]);
+      Qs.push({type:'mcq',q:'أكمل الفراغ:\n'+s.slice(0,m.index)+'_____'+s.slice(m.index+right.length),options:opts,a:opts.indexOf(right),why:'الجملة الأصلية: '+s});
+    }else if(dis.length){
+      const truth=Math.random()<.5,wrong=dis[Math.floor(Math.random()*Math.min(3,dis.length))];
+      Qs.push({type:'tf',q:'صح أم خطأ؟\n'+(truth?s:s.slice(0,m.index)+wrong+s.slice(m.index+right.length)),options:['صح','خطأ'],a:truth?0:1,why:truth?'العبارة صحيحة كما وردت في المحاضرة.':'الجملة الأصلية: '+s});
+    }
+  }
+  return Qs;
+}
+/* ---------- الترجمة: نموذج على الجهاز (ML Kit) ثم خدمة مجانية احتياطية ---------- */
+const LC={'العربية':'ar','English':'en','Türkçe':'tr','Français':'fr','Deutsch':'de','Español':'es','فارسی':'fa'};
+const isAr=t=>(t.match(/[\u0600-\u06FF]/g)||[]).length>t.length*0.3;
+async function translateText(t,to,from){
+  const tl=LC[to],sl=(from&&from!=='auto')?LC[from]:(isAr(t)?'ar':'en');
+  if(sl===tl)return t;
+  try{
+    if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){
+      const ml=Capacitor.registerPlugin('Translation');
+      for(const l of[sl,tl])await ml.downloadModel({language:l}).catch(()=>{});
+      return(await ml.translate({text:t,sourceLanguage:sl,targetLanguage:tl})).text;
+    }
+  }catch(e){}
+  const parts=t.match(/[^.!?؟\n]+[.!?؟]*\s*/g)||[t],chunks=[];let cur='';
+  parts.forEach(p=>{if((cur+p).length>400&&cur){chunks.push(cur);cur=''}cur+=p});if(cur)chunks.push(cur);
+  try{
+    const out=[];
+    for(const c of chunks){
+      const r=await fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(c)+'&langpair='+sl+'|'+tl);
+      const d=await r.json();if(d.responseStatus!=200)throw 0;out.push(d.responseData.translatedText);
+    }
+    return out.join(' ');
+  }catch(e){throw new Error('تعذرت الترجمة. تحتاج الترجمة إلى اتصال بالإنترنت أول مرة لتحميل نموذج اللغة.')}
+}
 const emsg=e=>e&&e.code==='not_granted'?'لم تتم الموافقة على استخدام الذكاء الاصطناعي.':e&&e.code==='rate_limited'?'عدد الطلبات كبير، حاول بعد قليل.':(e&&e.message)||'حدث خطأ غير متوقع.';
 function loadPdf(){
   return window.pdfjsLib?Promise.resolve():new Promise((res,rej)=>{
@@ -106,7 +172,7 @@ async function getText(l){
   if(l.text)return l.text;
   const b=await fget(l.id);
   if(!b)throw new Error('الملف غير موجود، أعد رفعه أو أضف النص يدوياً.');
-  const t=l.type==='pdf'?await pdfText(b):await ask('استخرج كل النص الموجود في الصورة كما هو دون أي إضافة.',false,[b]);
+  const t=l.type==='pdf'?await pdfText(b):await ocr(b);
   if(!t.trim())throw new Error('لم يتم العثور على نص في الملف (قد يكون PDF ممسوحاً ضوئياً).');
   l.text=t.slice(0,30000);save();return l.text;
 }
@@ -185,22 +251,21 @@ function delSch(id){S.sched=S.sched.filter(x=>x.id!==id);save();render()}
 /* ---------- quiz ---------- */
 function vQuiz(){
   return lecSel('q')+`<div class="row"><select id="qt"><option value="both">اختيار من متعدد + صح/خطأ</option><option value="mcq">اختيار من متعدد فقط</option><option value="tf">صح/خطأ فقط</option></select><select id="qn"><option>5</option><option>10</option><option>15</option></select></div>
-  <button class="pb" id="qb" onclick="genQ()">إنشاء الاختبار</button><div id="qout">${Q.length?'':''}</div>`;
+  <button class="pb" id="qb" onclick="genQ()">إنشاء الاختبار</button><div id="qout"></div>`;
 }
 async function genQ(){
   const l=curLec('q');if(!l)return;
   const b=$('#qb'),o=$('#qout');b.disabled=true;o.innerHTML='<p class="mu">جارٍ قراءة المحاضرة وإنشاء الأسئلة…</p>';
   try{
-    const t=await getText(l),ty=$('#qt').value,n=$('#qn').value;
-    const kind=ty==='mcq'?'كلها اختيار من متعدد (mcq)':ty==='tf'?'كلها صح/خطأ (tf)':'مزيج من mcq وtf';
-    Q=await ask(`أنشئ ${n} أسئلة اختبار من نص المحاضرة التالية فقط، ${kind}، بنفس لغة المحاضرة. أعد JSON فقط: مصفوفة عناصرها {"type":"mcq","q":"...","options":["..","..","..",".."],"answer":0,"why":"شرح قصير"} أو {"type":"tf","q":"...","answer":true,"why":"شرح قصير"}. في mcq الجواب هو رقم الخيار الصحيح.\n\nالمحاضرة:\n${t.slice(0,20000)}`,true);
-    Q=Q.filter(q=>q&&q.q).map(q=>q.type==='tf'?{...q,options:['صح','خطأ'],a:(q.answer===true||q.answer==='true')?0:1}:{...q,a:+q.answer});
+    const t=await getText(l);
+    Q=makeQuiz(t,$('#qt').value,+$('#qn').value);
+    if(!Q.length)throw new Error('النص قصير أو غير كافٍ لتوليد أسئلة. جرّب محاضرة أطول.');
     score=0;showQ();
   }catch(e){o.innerHTML=`<p class="err">${esc(emsg(e))}</p>`}
   b.disabled=false;
 }
 function showQ(){
-  $('#qout').innerHTML=Q.map((q,i)=>`<div class="card"><b>${i+1}. ${esc(q.q)}</b>${q.options.map((x,j)=>`<button class="opt" id="o${i}_${j}" onclick="pick(${i},${j})">${esc(x)}</button>`).join('')}<div class="mu" id="w${i}"></div></div>`).join('')+'<div class="card" id="sc"></div>';
+  $('#qout').innerHTML=Q.map((q,i)=>`<div class="card"><b style="white-space:pre-wrap">${i+1}. ${esc(q.q)}</b>${q.options.map((x,j)=>`<button class="opt" id="o${i}_${j}" onclick="pick(${i},${j})">${esc(x)}</button>`).join('')}<div class="mu" id="w${i}"></div></div>`).join('')+'<div class="card" id="sc"></div>';
 }
 function pick(i,j){
   const q=Q[i];if(q.done)return;q.done=1;
@@ -212,15 +277,14 @@ function pick(i,j){
 
 /* ---------- summary ---------- */
 function vSum(){
-  return lecSel('m')+`<div class="row"><select id="mm"><option value="قصير في نقاط (5-7 نقاط)">ملخص قصير</option><option value="متوسط مع عناوين فرعية">ملخص متوسط</option><option value="مفصل يغطي كل الأفكار والمصطلحات المهمة">ملخص مفصل</option></select></div>
+  return lecSel('m')+`<div class="row"><select id="mm"><option value="short">ملخص قصير</option><option value="mid">ملخص متوسط</option><option value="long">ملخص مفصل</option></select></div>
   <button class="pb" id="mb" onclick="genSum()">لخّص المحاضرة</button><div id="mout"></div>`;
 }
 async function genSum(){
   const l=curLec('m');if(!l)return;
   const b=$('#mb'),o=$('#mout');b.disabled=true;o.innerHTML='<p class="mu">جارٍ التلخيص…</p>';
   try{
-    const t=await getText(l);
-    sumText=await ask(`لخّص المحاضرة التالية تلخيصاً ${$('#mm').value} بنفس لغة النص. استخدم نصاً عادياً بدون رموز markdown، واستعمل "•" للنقاط.\n\n${t.slice(0,20000)}`);
+    sumText=summarize(await getText(l),$('#mm').value);
     o.innerHTML=`<div class="card out" id="so"></div><div class="row"><select id="sl2">${LANGS.map(x=>`<option>${x}</option>`).join('')}</select><button class="sb" onclick="trSum()">ترجمة الملخص</button><button class="sb" onclick="navigator.clipboard&&navigator.clipboard.writeText(sumText)">نسخ</button></div>`;
     $('#so').textContent=sumText;
   }catch(e){o.innerHTML=`<p class="err">${esc(emsg(e))}</p>`}
@@ -228,21 +292,23 @@ async function genSum(){
 }
 async function trSum(){
   const so=$('#so');so.textContent='جارٍ الترجمة…';
-  try{sumText=await ask(`ترجم النص التالي إلى ${$('#sl2').value} مع الحفاظ على التنسيق. أعد الترجمة فقط:\n\n${sumText}`);so.textContent=sumText}
+  try{sumText=await translateText(sumText,$('#sl2').value,'auto');so.textContent=sumText}
   catch(e){so.textContent=emsg(e)}
 }
 
 /* ---------- translate ---------- */
 function vTr(){
+  const o=LANGS.map(x=>`<option>${x}</option>`).join('');
   return `<textarea id="ti" placeholder="اكتب أو الصق النص المراد ترجمته"></textarea>
-  <div class="row"><select id="tl">${LANGS.map(x=>`<option>${x}</option>`).join('')}</select><button class="pb" id="tb" onclick="doTr()">ترجمة</button></div>
+  <div class="row"><select id="tf"><option value="auto">من: تلقائي</option>${o}</select><select id="tg">${o}</select></div>
+  <div class="row"><button class="pb" id="tb" onclick="doTr()">ترجمة</button></div>
   <div class="card out mu" id="tout">ستظهر الترجمة هنا.</div>
   <details class="card"><summary>ترجمة جزء من محاضرة</summary>${lecSel('t')}<button class="sb" onclick="useLec()">استخدام نص المحاضرة</button></details>`;
 }
 async function doTr(){
   const t=$('#ti').value.trim();if(!t)return;
   const b=$('#tb'),o=$('#tout');b.disabled=true;o.textContent='جارٍ الترجمة…';
-  try{o.textContent=await ask(`ترجم النص التالي إلى ${$('#tl').value} ترجمة دقيقة وطبيعية. أعد الترجمة فقط:\n\n${t.slice(0,8000)}`)}
+  try{o.textContent=await translateText(t.slice(0,8000),$('#tg').value,$('#tf').value)}
   catch(e){o.textContent=emsg(e)}
   b.disabled=false;
 }
