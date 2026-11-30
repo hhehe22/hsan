@@ -67,7 +67,7 @@ nav button{font-size:10px}nav button span{font-size:19px}
 </style></head><body>
 <header><span id="ttl">دراستي</span></header>
 <main id="main"></main>
-<div id="vw" hidden><div id="vb"><button class="x" onclick="closeV()">✕</button><span id="vt"></span><span id="vp" class="mu"></span><button class="x" onclick="zoomV(-.25)">➖</button><button class="x" onclick="zoomV(.25)">➕</button><button class="x" title="فتح بتطبيق آخر" onclick="openExt()">↗</button></div><div id="vc"></div></div>
+<div id="vw" hidden><div id="vb"><button class="x" onclick="closeV()">✕</button><span id="vt"></span><span id="vp" class="mu"></span><span id="vz"><button class="x" onclick="zoomV(-.25)">➖</button><button class="x" onclick="zoomV(.25)">➕</button></span><button class="x" title="فتح بتطبيق آخر" onclick="openExt()">↗</button></div><div id="vc"></div></div>
 <div id="shw" hidden><div class="back" onclick="closeSh()"></div><div class="sheet" id="shc"></div></div>
 <nav>
 <button data-t="home" onclick="go('home')"><span>🏠</span>الرئيسية</button>
@@ -184,9 +184,10 @@ function loadPdf(){
     e.onerror=()=>rej(new Error('تعذر تحميل قارئ PDF.'));document.head.appendChild(e);
   });
 }
+const PDFOPT={cMapUrl:'pdfjs/web/cmaps/',cMapPacked:true,standardFontDataUrl:'pdfjs/web/standard_fonts/'};
 async function pdfText(b){
   await loadPdf();
-  const d=await pdfjsLib.getDocument({data:await b.arrayBuffer()}).promise;let t='';
+  const d=await pdfjsLib.getDocument({data:await b.arrayBuffer(),...PDFOPT}).promise;let t='';
   for(let i=1;i<=d.numPages&&t.length<30000;i++){const p=await d.getPage(i);t+=(await p.getTextContent()).items.map(x=>x.str).join(' ')+'\n'}
   return t;
 }
@@ -279,13 +280,26 @@ let VW={tok:0};
 async function openF(id){
   let l;S.subjects.forEach(x=>x.lecs.forEach(y=>{if(y.id===id)l=y}));
   const b=await fget(id);if(!b){alert('الملف غير موجود.');return}
-  if(VW.url){URL.revokeObjectURL(VW.url)}
+  if(VW.url)URL.revokeObjectURL(VW.url);
   VW={id,l,b,zoom:1,tok:VW.tok,doc:null,io:null,url:null};
   $('#vw').hidden=false;$('#vt').textContent=l.name;$('#vp').textContent='';
-  const c=$('#vc');c.innerHTML='<p class="mu" style="padding:16px;color:#fff">جارٍ التحميل…</p>';
+  const c=$('#vc');c.innerHTML='<p class="mu" style="padding:16px;color:#fff">جارٍ التحميل…</p>';c.onscroll=null;
+  $('#vz').style.display=l.type==='pdf'?'none':'';
+  if(l.type==='pdf'){
+    const ok=await fetch('pdfjs/web/viewer.html').then(r=>r.ok).catch(()=>false);
+    if(ok){
+      VW.url=URL.createObjectURL(b);c.innerHTML='';
+      const fr=document.createElement('iframe');
+      fr.style.cssText='display:block;width:100%;height:100%;border:0;background:#fff';
+      fr.onload=()=>{try{const d=fr.contentDocument,st=d.createElement('style');st.textContent='#openFile,#secondaryOpenFile,#download,#secondaryDownload,#viewBookmark,#secondaryViewBookmark,#print,#secondaryPrint,#editorModeButtons,#editorModeSeparator{display:none!important}';d.head.appendChild(st)}catch(e){}};
+      fr.src='pdfjs/web/viewer.html?file='+encodeURIComponent(VW.url);
+      c.appendChild(fr);return;
+    }
+    $('#vz').style.display='';
+  }
   c.onscroll=()=>{if(VW.l.type!=='pdf')return;const cs=c.children;let k=0;for(let i=0;i<cs.length;i++)if(cs[i].offsetTop<=c.scrollTop+c.clientHeight/2)k=i;$('#vp').textContent=(k+1)+'/'+cs.length};
   try{
-    if(l.type==='pdf'){await loadPdf();VW.doc=await pdfjsLib.getDocument({data:await b.arrayBuffer()}).promise}
+    if(l.type==='pdf'){await loadPdf();VW.doc=await pdfjsLib.getDocument({data:await b.arrayBuffer(),...PDFOPT}).promise}
     await drawV();
   }catch(e){c.innerHTML='<p style="padding:16px;color:#fff">تعذر عرض الملف. جرّب زر ↗ لفتحه بتطبيق آخر.</p>'}
 }
