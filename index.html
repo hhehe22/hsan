@@ -59,9 +59,15 @@ nav button{font-size:10px}nav button span{font-size:19px}
 .hero h2{font-size:21px;line-height:1.6;margin:0 0 6px}
 .credit{text-align:center;color:var(--mu);font-size:11px;margin:28px 0 4px}
 .tile:last-child{grid-column:auto}
+#vw{position:fixed;inset:0;z-index:25;background:#525659;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+#vw[hidden]{display:none}
+#vb{display:flex;align-items:center;gap:8px;background:var(--cd);color:var(--tx);padding:8px 12px;border-bottom:1px solid var(--bd)}
+#vt{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#vc{flex:1;overflow:auto;direction:ltr;position:relative;padding-bottom:env(safe-area-inset-bottom,0px)}
 </style></head><body>
 <header><span id="ttl">دراستي</span></header>
 <main id="main"></main>
+<div id="vw" hidden><div id="vb"><button class="x" onclick="closeV()">✕</button><span id="vt"></span><span id="vp" class="mu"></span><button class="x" onclick="zoomV(-.25)">➖</button><button class="x" onclick="zoomV(.25)">➕</button><button class="x" title="فتح بتطبيق آخر" onclick="openExt()">↗</button></div><div id="vc"></div></div>
 <div id="shw" hidden><div class="back" onclick="closeSh()"></div><div class="sheet" id="shc"></div></div>
 <nav>
 <button data-t="home" onclick="go('home')"><span>🏠</span>الرئيسية</button>
@@ -269,9 +275,51 @@ function saveLec(){
 }
 function delLec(id){const s=S.subjects.find(x=>x.id===subj);s.lecs=s.lecs.filter(l=>l.id!==id);fdel(id);save();render()}
 const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
+let VW={tok:0};
 async function openF(id){
   let l;S.subjects.forEach(x=>x.lecs.forEach(y=>{if(y.id===id)l=y}));
   const b=await fget(id);if(!b){alert('الملف غير موجود.');return}
+  if(VW.url){URL.revokeObjectURL(VW.url)}
+  VW={id,l,b,zoom:1,tok:VW.tok,doc:null,io:null,url:null};
+  $('#vw').hidden=false;$('#vt').textContent=l.name;$('#vp').textContent='';
+  const c=$('#vc');c.innerHTML='<p class="mu" style="padding:16px;color:#fff">جارٍ التحميل…</p>';
+  c.onscroll=()=>{if(VW.l.type!=='pdf')return;const cs=c.children;let k=0;for(let i=0;i<cs.length;i++)if(cs[i].offsetTop<=c.scrollTop+c.clientHeight/2)k=i;$('#vp').textContent=(k+1)+'/'+cs.length};
+  try{
+    if(l.type==='pdf'){await loadPdf();VW.doc=await pdfjsLib.getDocument({data:await b.arrayBuffer()}).promise}
+    await drawV();
+  }catch(e){c.innerHTML='<p style="padding:16px;color:#fff">تعذر عرض الملف. جرّب زر ↗ لفتحه بتطبيق آخر.</p>'}
+}
+async function drawV(){
+  const c=$('#vc'),w=Math.max(c.clientWidth-16,200)*VW.zoom,r=c.scrollHeight?c.scrollTop/c.scrollHeight:0;
+  if(VW.io)VW.io.disconnect();
+  c.innerHTML='';
+  if(VW.l.type!=='pdf'){
+    const i=new Image();i.src=VW.url||(VW.url=URL.createObjectURL(VW.b));
+    i.style.cssText=`width:${w}px;display:block;margin:8px auto;background:#fff`;c.appendChild(i);return;
+  }
+  const n=VW.doc.numPages,dpr=window.devicePixelRatio||1,p1=await VW.doc.getPage(1),sc=w/p1.getViewport({scale:1}).width,h=p1.getViewport({scale:sc}).height,tok=++VW.tok;
+  VW.io=new IntersectionObserver(es=>es.forEach(async e=>{
+    const cv=e.target;if(!e.isIntersecting||cv._d||cv._t!==VW.tok)return;cv._d=1;
+    const p=await VW.doc.getPage(+cv.dataset.p),vp=p.getViewport({scale:sc*dpr});
+    cv.width=vp.width;cv.height=vp.height;cv.style.height=vp.height/dpr+'px';
+    await p.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+  }),{root:c,rootMargin:'800px'});
+  for(let k=1;k<=n;k++){
+    const cv=document.createElement('canvas');cv.dataset.p=k;cv._t=tok;
+    cv.style.cssText=`width:${w}px;height:${h}px;display:block;margin:8px auto;background:#fff`;
+    c.appendChild(cv);VW.io.observe(cv);
+  }
+  $('#vp').textContent='1/'+n;
+  c.scrollTop=r*c.scrollHeight;
+}
+function zoomV(d){VW.zoom=Math.min(4,Math.max(.5,VW.zoom+d));drawV()}
+function closeV(){
+  $('#vw').hidden=true;if(VW.io)VW.io.disconnect();
+  if(VW.url)URL.revokeObjectURL(VW.url);
+  VW={tok:VW.tok};$('#vc').innerHTML='';
+}
+async function openExt(){
+  const id=VW.id,l=VW.l,b=VW.b;if(!b)return;
   if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()){
     try{
       const FS=Capacitor.registerPlugin('Filesystem'),FO=Capacitor.registerPlugin('FileOpener');
@@ -280,7 +328,7 @@ async function openF(id){
       await FS.writeFile({path:name,data:await b64(b),directory:'CACHE'});
       const u=await FS.getUri({path:name,directory:'CACHE'});
       await FO.open({filePath:u.uri,contentType:pdf?'application/pdf':(b.type||'image/jpeg'),openWithDefault:true});
-    }catch(e){alert('تعذر فتح الملف. تأكد من وجود تطبيق لقراءة PDF أو الصور في هاتفك.')}
+    }catch(e){alert('تعذر الفتح. تأكد من وجود تطبيق لقراءة PDF أو الصور في هاتفك.')}
     return;
   }
   window.open(URL.createObjectURL(b),'_blank');
