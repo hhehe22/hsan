@@ -58,7 +58,7 @@ nav button{font-size:10px}nav button span{font-size:19px}
 .filepick{display:block;text-align:center;margin:8px 0;cursor:pointer}
 .hero h2{font-size:21px;line-height:1.6;margin:0 0 6px}
 .credit{text-align:center;color:var(--mu);font-size:11px;margin:28px 0 4px}
-.tile:last-child{grid-column:auto}
+.tile:last-child{grid-column:span 2}
 #vw{position:fixed;inset:0;z-index:25;background:#525659;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
 #vw[hidden]{display:none}
 #vb{display:flex;align-items:center;gap:8px;background:var(--cd);color:var(--tx);padding:8px 12px;border-bottom:1px solid var(--bd)}
@@ -74,6 +74,7 @@ nav button{font-size:10px}nav button span{font-size:19px}
 <button data-t="lec" onclick="go('lec')"><span>📚</span>المحاضرات</button>
 <button data-t="sch" onclick="go('sch')"><span>🗓️</span>الجدول</button>
 <button data-t="quiz" onclick="go('quiz')"><span>📝</span>اختبار</button>
+<button data-t="notes" onclick="go('notes')"><span>📌</span>الملاحظات</button>
 <button data-t="tr" onclick="go('tr')"><span>🌐</span>ترجمة</button>
 </nav>
 <script>
@@ -81,6 +82,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let S={subjects:[],sched:[]};
 try{const r=JSON.parse(localStorage.getItem('study')||'null');if(r)S=r}catch(e){}
+S.notes=S.notes||[];
 const save=()=>{try{localStorage.setItem('study',JSON.stringify(S))}catch(e){}};
 const idb=new Promise((res,rej)=>{const r=indexedDB.open('study',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 const fput=async(id,b)=>{(await idb).transaction('f','readwrite').objectStore('f').put(b,id)};
@@ -88,7 +90,7 @@ const fget=id=>idb.then(d=>new Promise(res=>{const q=d.transaction('f').objectSt
 const fdel=async id=>{(await idb).transaction('f','readwrite').objectStore('f').delete(id)};
 const uid=()=>Math.random().toString(36).slice(2,9);
 let tab='home',subj=null,ai,Q=[],score=0,sumText='';
-const T={home:'الرئيسية',lec:'المحاضرات',sch:'الجدول الأسبوعي',quiz:'اختبار تلقائي',tr:'الترجمة'};
+const T={home:'الرئيسية',lec:'المحاضرات',sch:'الجدول الأسبوعي',quiz:'اختبار تلقائي',notes:'الملاحظات',tr:'الترجمة'};
 const DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
 const LANGS=['العربية','English','Türkçe','Français','Deutsch','Español','فارسی'];
 
@@ -96,7 +98,7 @@ function go(t){tab=t;if(t==='lec')subj=null;render();window.scrollTo(0,0)}
 function render(){
   $('#ttl').textContent=T[tab];
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-  $('#main').innerHTML=({home:vHome,lec:vLec,sch:vSch,quiz:vQuiz,tr:vTr})[tab]();
+  $('#main').innerHTML=({home:vHome,lec:vLec,sch:vSch,quiz:vQuiz,notes:vNotes,tr:vTr})[tab]();
   if(tab==='quiz')fillLec('q');if(tab==='tr')fillLec('t');
 }
 
@@ -129,28 +131,41 @@ function stats(ss){
 function makeQuiz(t,type,n){
   const ss=sents(t),{f,surf}=stats(ss);
   const okw=w=>/^ال/.test(w)||/^[A-Za-z]/.test(w);
-  const pool=Object.keys(f).filter(k=>k.length>=4&&okw(surf[k])).sort((a,b)=>f[b]-f[a]).slice(0,60);
-  if(pool.length<4)return[];
-  const Qs=[],seen=new Set();let k=0;
-  for(const s of shuffle(ss.filter(s=>{const c=(s.match(WRE)||[]).length;return c>=8&&c<=40}))){
-    if(Qs.length>=n)break;
-    const toks=[...s.matchAll(WRE)];
-    const cands=toks.filter((m,i)=>i>0&&okw(m[0])&&pool.includes(norm(m[0]))).sort((a,b)=>f[norm(b[0])]-f[norm(a[0])]);
-    if(!cands.length)continue;
-    const m=cands[0],key=norm(m[0]),right=m[0];
-    if(seen.has(key))continue;seen.add(key);
-    const ar=/[\u0600-\u06FF]/.test(right);
-    const dis=shuffle(pool.filter(p=>p!==key).map(p=>surf[p]).filter(w=>w!==right&&/[\u0600-\u06FF]/.test(w)===ar)).sort((a,b)=>Math.abs(a.length-right.length)-Math.abs(b.length-right.length)).slice(0,6);
-    const mode=type==='mcq'?'mcq':type==='tf'?'tf':(k++%2?'tf':'mcq');
-    if(mode==='mcq'&&dis.length>=3){
-      const opts=shuffle([right,...shuffle(dis).slice(0,3)]);
-      Qs.push({type:'mcq',q:'أكمل الفراغ:\n'+s.slice(0,m.index)+'_____'+s.slice(m.index+right.length),options:opts,a:opts.indexOf(right),why:'الجملة الأصلية: '+s});
-    }else if(dis.length){
-      const truth=Math.random()<.5,wrong=dis[Math.floor(Math.random()*Math.min(3,dis.length))];
-      Qs.push({type:'tf',q:'صح أم خطأ؟\n'+(truth?s:s.slice(0,m.index)+wrong+s.slice(m.index+right.length)),options:['صح','خطأ'],a:truth?0:1,why:truth?'العبارة صحيحة كما وردت في المحاضرة.':'الجملة الأصلية: '+s});
+  const pool=Object.keys(f).filter(k=>k.length>=4&&okw(surf[k])).sort((a,b)=>f[b]-f[a]).slice(0,80);
+  if(pool.length<5)return[];
+  const P=new Set(pool),co={},toks=s=>[...s.matchAll(WRE)],isA=x=>/[\u0600-\u06FF]/.test(x),wc=s=>s.split(' ').length;
+  ss.forEach(s=>{const ks=[...new Set(toks(s).map(m=>norm(m[0])).filter(k=>P.has(k)))];ks.forEach(a=>ks.forEach(b=>{if(a!==b){co[a]=co[a]||{};co[a][b]=(co[a][b]||0)+1}}))});
+  // بدائل صعبة: مصطلحات ترد مع الإجابة في المحاضرة لكنها ليست في الجملة نفسها
+  const dis=(key,s,k)=>{
+    const here=new Set(toks(s).map(m=>norm(m[0]))),r=surf[key],c=co[key]||{};
+    return shuffle(pool.filter(p=>p!==key&&!here.has(p)&&isA(surf[p])===isA(r)))
+      .sort((a,b)=>(c[b]||0)-(c[a]||0)||Math.abs(surf[a].length-r.length)-Math.abs(surf[b].length-r.length))
+      .slice(0,k).map(p=>surf[p]);
+  };
+  const keyTok=s=>toks(s).filter((m,i)=>i>0&&okw(m[0])&&P.has(norm(m[0]))).sort((a,b)=>f[norm(b[0])]-f[norm(a[0])]);
+  const rep=(s,m,w)=>s.slice(0,m.index)+w+s.slice(m.index+m[0].length);
+  const pickTok=c=>c[Math.floor(Math.random()*Math.min(2,c.length))];
+  const A=shuffle(ss.filter(s=>wc(s)>=8&&wc(s)<=40&&keyTok(s).length)),B=shuffle(ss.filter(s=>wc(s)>=8&&wc(s)<=25&&keyTok(s).length));
+  const cloze=s=>{const m=pickTok(keyTok(s)),d=shuffle(dis(norm(m[0]),s,5)).slice(0,3);if(d.length<3)return null;const o=shuffle([m[0],...d]);return{type:'mcq',q:'أكمل الفراغ:\n'+rep(s,m,'_____'),options:o,a:o.indexOf(m[0]),why:'الجملة الأصلية: '+s}};
+  const tf=s=>{const m=pickTok(keyTok(s));if(Math.random()<.5)return{type:'tf',q:'صح أم خطأ؟\n'+s,options:['صح','خطأ'],a:0,why:'العبارة صحيحة كما وردت في المحاضرة.'};const w=dis(norm(m[0]),s,3);if(!w.length)return null;return{type:'tf',q:'صح أم خطأ؟\n'+rep(s,m,w[Math.floor(Math.random()*w.length)]),options:['صح','خطأ'],a:1,why:'الجملة الأصلية: '+s}};
+  const sc=s=>{const al=new Set();for(const m of keyTok(s)){for(const x of dis(norm(m[0]),s,3).slice(0,2)){al.add(rep(s,m,x));if(al.size>=3)break}if(al.size>=3)break}if(al.size<3)return null;const o=shuffle([s,...al]);return{type:'mcq',q:'أي العبارات التالية صحيحة وفق المحاضرة؟',options:o,a:o.indexOf(s),why:'العبارة الصحيحة: '+s}};
+  const sw=g=>{for(let i=0;i<g.length;i++){const c=keyTok(g[i]);if(!c.length)continue;const w=dis(norm(c[0][0]),g[i],4)[0];if(!w)continue;const ord=shuffle(g.map((x,j)=>({x:j===i?rep(x,c[0],w):x,j})));return{type:'mcq',q:'أي العبارات التالية خاطئة؟',options:ord.map(o=>o.x),a:ord.findIndex(o=>o.j===i),why:'العبارة الخاطئة هي المعدّلة، وأصلها: '+g[i]}}return null};
+  const ptr={cloze:0,tf:0,sc:0,sw:0},fn={cloze,tf,sc},seen=new Set(),out=[];
+  const lst={cloze:A,tf:type==='tf'?[...A,...shuffle(A),...shuffle(A)]:A,sc:B};
+  let ks=type==='mcq'?['cloze','sc','sw']:type==='tf'?['tf']:['cloze','tf','sc','sw'];
+  while(out.length<n&&ks.length){
+    for(const kd of [...ks]){
+      if(out.length>=n)break;
+      let q=null;
+      while(!q){
+        if(kd==='sw'){if(ptr.sw+4>B.length){ks=ks.filter(x=>x!==kd);break}q=sw(B.slice(ptr.sw,ptr.sw+4));ptr.sw+=4}
+        else{const l=lst[kd];if(ptr[kd]>=l.length){ks=ks.filter(x=>x!==kd);break}q=fn[kd](l[ptr[kd]++])}
+        if(q){const key=q.q+'|'+q.options.join('|');if(seen.has(key))q=null;else seen.add(key)}
+      }
+      if(q)out.push(q);
     }
   }
-  return Qs;
+  return out;
 }
 /* ---------- الترجمة: نموذج على الجهاز (ML Kit) ثم خدمة مجانية احتياطية ---------- */
 const LC={'العربية':'ar','English':'en','Türkçe':'tr','Français':'fr','Deutsch':'de','Español':'es','فارسی':'fa'};
@@ -227,11 +242,11 @@ function openSubj(id){subj=id;tab='lec';render();window.scrollTo(0,0)}
 function vHome(){
   const nl=S.subjects.reduce((a,s)=>a+s.lecs.length,0),d=DAYS[(new Date().getDay()+1)%7];
   const td=S.sched.filter(x=>x.day===d).sort((a,b)=>a.from.localeCompare(b.from));
-  const act=[['lec','📚','المحاضرات','#6366f1,#8b5cf6'],['sch','🗓️','الجدول','#0ea5e9,#38bdf8'],['quiz','📝','اختبار','#f59e0b,#fb923c'],['tr','🌐','ترجمة','#ec4899,#f472b6']];
+  const act=[['lec','📚','المحاضرات','#6366f1,#8b5cf6'],['sch','🗓️','الجدول','#0ea5e9,#38bdf8'],['quiz','📝','اختبار','#f59e0b,#fb923c'],['notes','📌','الملاحظات','#ef4444,#f97316'],['tr','🌐','ترجمة','#ec4899,#f472b6']];
   return `<div class="hero"><h2>احفظ محاضراتك وابدأ بالاختبار والترجمة</h2><p>${d} · ${td.length?`لديك ${td.length} محاضرة اليوم`:'لا توجد محاضرات اليوم'}</p>
   <div class="stats"><div><b>${S.subjects.length}</b>مواد</div><div><b>${nl}</b>محاضرات</div><div><b>${S.sched.length}</b>حصص أسبوعية</div></div></div>
   <div class="grid">${act.map(a=>`<button class="tile" style="background:linear-gradient(135deg,${a[3]})" onclick="go('${a[0]}')"><span>${a[1]}</span>${a[2]}</button>`).join('')}</div>
-  <div class="sec">جدول اليوم</div>`+
+  ${upNotes()}<div class="sec">جدول اليوم</div>`+
   (td.length?td.map(x=>`<div class="card tap"><div style="display:flex;gap:10px;align-items:center"><div class="ic">🕒</div><div><b>${esc(x.subject)}</b><div class="mu">${esc(x.from)} – ${esc(x.to)} · ${esc(loc(x))}</div></div></div><span class="mu">${esc(x.lect||'')}</span></div>`).join(''):'<div class="card mu">لا توجد حصص اليوم، استمتع بوقتك 🎉</div>')+
   `<div class="sec">موادي</div>`+
   (S.subjects.length?`<div class="scroll">${S.subjects.map((s,i)=>`<div class="chip" style="background:${COL[i%6]}" onclick="openSubj('${s.id}')">📘 ${esc(s.name)}<small>${s.lecs.length} محاضرة</small></div>`).join('')}</div>`:'<div class="card mu">ابدأ بإضافة مادتك الأولى من الزر أدناه.</div>')+
@@ -368,9 +383,59 @@ function addSch(){
 }
 function delSch(id){S.sched=S.sched.filter(x=>x.id!==id);save();render()}
 
+/* ---------- notes ---------- */
+const KINDS={exam:['📝','امتحان'],hw:['📚','واجب'],apt:['📅','موعد'],note:['🗒️','ملاحظة']};
+const LN=()=>window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()?Capacitor.registerPlugin('LocalNotifications'):null;
+const whenTxt=n=>new Date(n.when).toLocaleString('ar',{weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+function leftTxt(n){const m=Math.round((new Date(n.when)-new Date())/60000);return m<=0?'فات الموعد':m<60?`بعد ${m} دقيقة`:m<1440?`بعد ${Math.floor(m/60)} ساعة`:`بعد ${Math.floor(m/1440)} يوم`}
+async function sched(n){
+  const ln=LN();if(!ln||!n.when)return'web';
+  try{
+    const p=await ln.requestPermissions();if(p.display!=='granted')return'denied';
+    const at=new Date(+new Date(n.when)-(n.before||0)*60000);if(at<=new Date())return'past';
+    try{await ln.createChannel({id:'notes',name:'تنبيهات الملاحظات',importance:4,vibration:true})}catch(e){}
+    await ln.schedule({notifications:[{id:n.nid,title:(KINDS[n.kind]||KINDS.note)[1]+': '+n.title,body:n.text||'تذكير من دراستي',channelId:'notes',schedule:{at,allowWhileIdle:true}}]});
+    return'ok';
+  }catch(e){return'err'}
+}
+async function cancelN(n){const ln=LN();if(ln)try{await ln.cancel({notifications:[{id:n.nid}]})}catch(e){}}
+function noteCard(n){
+  const k=KINDS[n.kind]||KINDS.note,past=n.when&&new Date(n.when)<new Date();
+  return `<div class="card tap" ${n.done?'style="opacity:.55"':''}><div style="display:flex;gap:10px;align-items:center;min-width:0"><div class="ic">${k[0]}</div><div style="min-width:0"><b ${n.done?'style="text-decoration:line-through"':''}>${esc(n.title)}</b>${n.text?`<div class="mu" style="white-space:pre-wrap">${esc(n.text)}</div>`:''}${n.when?`<div class="mu" ${past&&!n.done?'style="color:var(--no)"':''}>🔔 ${esc(whenTxt(n))} · ${esc(leftTxt(n))}</div>`:''}</div></div><span><button class="x" onclick="doneNote('${n.id}')">${n.done?'↩️':'✅'}</button><button class="x" onclick="delNote('${n.id}')">🗑</button></span></div>`;
+}
+function upNotes(){
+  const up=S.notes.filter(n=>n.when&&!n.done&&new Date(n.when)>new Date()).sort((a,b)=>new Date(a.when)-new Date(b.when)).slice(0,3);
+  return up.length?`<div class="sec">أقرب التنبيهات</div>`+up.map(noteCard).join(''):'';
+}
+function vNotes(){
+  const a=[...S.notes].sort((x,y)=>(+!!x.done)-(+!!y.done)||(x.when?+new Date(x.when):9e15)-(y.when?+new Date(y.when):9e15));
+  return (a.length?a.map(noteCard).join(''):'<p class="mu">لا توجد ملاحظات. أضف امتحاناً أو واجباً مع تنبيه بالوقت.</p>')+`<button class="fab" onclick="addNoteSheet()">＋ ملاحظة</button>`;
+}
+function addNoteSheet(){
+  openSh(`<h3>ملاحظة جديدة</h3>
+  <input id="nt" placeholder="العنوان (إجباري) مثال: امتحان الفيزياء" oninput="$('#nsv').disabled=!this.value.trim()">
+  <select id="nk">${Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v[0]} ${v[1]}</option>`).join('')}</select>
+  <textarea id="nx" placeholder="تفاصيل (اختياري)"></textarea>
+  <label class="mu">موعد التنبيه (اختياري)</label><input id="nw" type="datetime-local">
+  <select id="nb2"><option value="0">التنبيه في الوقت نفسه</option><option value="15">قبل 15 دقيقة</option><option value="60">قبل ساعة</option><option value="1440">قبل يوم</option><option value="2880">قبل يومين</option></select>
+  <p class="err" id="ne"></p>
+  <div class="row"><button class="pb" id="nsv" onclick="saveNote()" disabled>حفظ</button><button class="sb" onclick="closeSh()">إلغاء</button></div>`);
+}
+async function saveNote(){
+  const title=$('#nt').value.trim();if(!title){$('#ne').textContent='العنوان مطلوب.';return}
+  const w=$('#nw').value,n={id:uid(),nid:Math.floor(Math.random()*2e9)+1,title,kind:$('#nk').value,text:$('#nx').value.trim(),when:w,before:+$('#nb2').value};
+  S.notes.push(n);save();closeSh();render();
+  if(w){const r=await sched(n);
+    if(r==='denied')alert('لم يتم السماح بالإشعارات. فعّلها من إعدادات الهاتف ← التطبيقات ← دراستي ← الإشعارات.');
+    else if(r==='past')alert('وقت التنبيه المحدد مضى، لن يصل إشعار.');
+    else if(r==='err')alert('تعذر ضبط التنبيه.');}
+}
+async function doneNote(id){const n=S.notes.find(x=>x.id===id);n.done=!n.done;save();render();if(n.done)await cancelN(n);else if(n.when)await sched(n)}
+async function delNote(id){const n=S.notes.find(x=>x.id===id);S.notes=S.notes.filter(x=>x.id!==id);save();render();await cancelN(n)}
+
 /* ---------- quiz ---------- */
 function vQuiz(){
-  return lecSel('q')+`<div class="row"><select id="qt"><option value="both">اختيار من متعدد + صح/خطأ</option><option value="mcq">اختيار من متعدد فقط</option><option value="tf">صح/خطأ فقط</option></select><select id="qn"><option>5</option><option>10</option><option>15</option></select></div>
+  return lecSel('q')+`<div class="row"><select id="qt"><option value="both">مزيج متقدم (كل الأنواع)</option><option value="mcq">اختيار من متعدد فقط</option><option value="tf">صح/خطأ فقط</option></select><select id="qn"><option value="10">10 أسئلة</option><option value="20">20 سؤالاً</option><option value="30">30 سؤالاً</option></select></div>
   <button class="pb" id="qb" onclick="genQ()">إنشاء الاختبار</button><div id="qout"></div>`;
 }
 async function genQ(){
@@ -380,7 +445,7 @@ async function genQ(){
     const t=await getText(l);
     Q=makeQuiz(t,$('#qt').value,+$('#qn').value);
     if(!Q.length)throw new Error('النص قصير أو غير كافٍ لتوليد أسئلة. جرّب محاضرة أطول.');
-    score=0;showQ();
+    score=0;showQ();const want=+$('#qn').value;if(Q.length<want)$('#qout').insertAdjacentHTML('afterbegin',`<p class="mu">المحاضرة تكفي لتوليد ${Q.length} سؤالاً فقط من أصل ${want}.</p>`);
   }catch(e){o.innerHTML=`<p class="err">${esc(emsg(e))}</p>`}
   b.disabled=false;
 }
@@ -392,7 +457,8 @@ function pick(i,j){
   $(`#o${i}_${q.a}`).classList.add('ok');
   if(j===q.a)score++;else $(`#o${i}_${j}`).classList.add('no');
   $('#w'+i).textContent=q.why||'';
-  $('#sc').textContent=`النتيجة: ${score} من ${Q.filter(x=>x.done).length} (إجمالي الأسئلة ${Q.length})`;
+  const d=Q.filter(x=>x.done).length;
+  $('#sc').textContent=d===Q.length?`النتيجة النهائية: ${score} من ${Q.length} (${Math.round(score*100/Q.length)}%)`:`النتيجة: ${score} من ${d} — المتبقي ${Q.length-d}`;
 }
 
 /* ---------- translate ---------- */
