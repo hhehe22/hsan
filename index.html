@@ -71,10 +71,16 @@ nav button{font-size:10px}nav button span{font-size:19px}
 .rd{background:var(--cd);color:var(--tx);margin:8px;padding:14px;border-radius:12px;white-space:pre-wrap;line-height:1.9;direction:rtl;user-select:text;-webkit-user-select:text}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));background:#222;color:#fff;padding:10px 16px;border-radius:20px;z-index:40;display:none;font-size:14px;max-width:85%;text-align:center}
 header{justify-content:flex-start;gap:8px}
+#vtools{display:none;gap:6px;overflow-x:auto;background:var(--cd);padding:6px 10px;border-bottom:1px solid var(--bd);align-items:center;flex:none}
+.tb{border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:10px;padding:6px 11px;font-size:18px;flex:none;cursor:pointer}
+.tb.on{background:var(--pr);color:#fff;border-color:var(--pr)}
+.sw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;flex:none;padding:0;cursor:pointer}
+.sw.on{border-color:var(--tx);box-shadow:0 0 0 2px var(--cd) inset}
 </style></head><body>
 <header><button id="hb" class="x" style="color:#fff;font-size:22px;display:none" onclick="goBack()">→</button><span id="ttl">دراستي</span></header>
 <main id="main"></main>
-<div id="vw" hidden><div id="vb"><button class="x" onclick="closeV()">✕</button><span id="vt"></span><span id="vp" class="mu"></span><span id="vz"><button class="x" onclick="zoomV(-.25)">➖</button><button class="x" onclick="zoomV(.25)">➕</button></span><button class="x" id="vtr" title="ترجمة النص المحدد" onclick="trSel()" style="display:none">🌐</button><button class="x" title="الترجمات المحفوظة" onclick="showSaved()">📖</button><button class="x" id="vex" title="فتح بتطبيق آخر" onclick="openExt()">↗</button></div><div id="vc"></div></div>
+<div id="vw" hidden><div id="vb"><button class="x" onclick="closeV()">✕</button><span id="vt"></span><span id="vp" class="mu"></span><span id="vz"><button class="x" onclick="zoomV(-.25)">➖</button><button class="x" onclick="zoomV(.25)">➕</button></span><button class="x" id="vtr" title="ترجمة النص المحدد" onclick="trSel()" style="display:none">🌐</button><button class="x" title="الترجمات المحفوظة" onclick="showSaved()">📖</button><button class="x" id="vex" title="فتح بتطبيق آخر" onclick="openExt()">↗</button></div><div id="vtools"><button class="tb" data-tl="none" onclick="setTool('none')" title="تحريك وتحديد">✋</button><button class="tb" data-tl="pen" onclick="setTool('pen')" title="قلم">✏️</button><button class="tb" data-tl="hp" onclick="setTool('hp')" title="قلم تظليل">🖍</button><button class="tb" onclick="annSel('hl')" title="تظليل النص المحدد">🟨</button><button class="tb" onclick="annSel('ul')" title="تسطير النص المحدد"><u style="font-size:16px">ab</u></button><button class="tb" data-tl="er" onclick="setTool('er')" title="ممحاة">🧽</button><button class="tb" onclick="undoAnn()" title="تراجع">↶</button><span style="width:1px;background:var(--bd);align-self:stretch;flex:none"></span><button class="sw" data-c="#facc15" style="background:#facc15" onclick="setColor('#facc15')"></button><button class="sw" data-c="#fb923c" style="background:#fb923c" onclick="setColor('#fb923c')"></button><button class="sw" data-c="#ef4444" style="background:#ef4444" onclick="setColor('#ef4444')"></button><button class="sw" data-c="#3b82f6" style="background:#3b82f6" onclick="setColor('#3b82f6')"></button><button class="sw" data-c="#22c55e" style="background:#22c55e" onclick="setColor('#22c55e')"></button><button class="sw" data-c="#111827" style="background:#111827" onclick="setColor('#111827')"></button></div>
+<div id="vc"></div></div>
 <div id="shw" hidden><div class="back" onclick="closeSh()"></div><div class="sheet" id="shc"></div></div>
 <div id="toast"></div>
 <nav>
@@ -87,6 +93,7 @@ header{justify-content:flex-start;gap:8px}
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+window.addEventListener('error',e=>{const m=$('#main');if(m&&!m.innerHTML.trim())m.innerHTML='<p class="err" style="padding:12px;direction:ltr">'+esc(e.message)+'</p>'});
 let S={subjects:[],sched:[]};
 try{const r=JSON.parse(localStorage.getItem('study')||'null');if(r)S=r}catch(e){}
 S.notes=S.notes||[];
@@ -105,7 +112,7 @@ function go(t){tab=t;if(t==='lec')subj=null;render();window.scrollTo(0,0)}
 function render(){
   $('#ttl').textContent=T[tab];$('#hb').style.display=tab==='home'?'none':'';
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-  $('#main').innerHTML=({home:vHome,lec:vLec,sch:vSch,quiz:vQuiz,notes:vNotes})[tab]();
+  $('#main').innerHTML=({home:vHome,lec:vLec,sch:vSch,quiz:vQuiz,notes:vNotes})[tab]();try{loadNoteImgs()}catch(e){}
   if(tab==='quiz')fillLec('q');
 }
 
@@ -274,7 +281,7 @@ function vLec(){
 }
 function addSubSheet(){openSh(`<h3>مادة جديدة</h3><input id="ns" placeholder="اسم المادة (إجباري)" oninput="$('#nb').disabled=!this.value.trim()"><div class="row"><button class="pb" id="nb" onclick="addSub()" disabled>إضافة</button><button class="sb" onclick="closeSh()">إلغاء</button></div>`);setTimeout(()=>$('#ns')&&$('#ns').focus(),50)}
 function addSub(){const n=$('#ns').value.trim();if(!n)return;S.subjects.push({id:uid(),name:n,lecs:[]});save();closeSh();render()}
-function delSub(id){if(confirm('حذف المادة وكل محاضراتها؟')){S.subjects.filter(s=>s.id===id).forEach(s=>s.lecs.forEach(l=>fdel(l.id)));S.subjects=S.subjects.filter(s=>s.id!==id);save();render()}}
+function delSub(id){if(confirm('حذف المادة وكل محاضراتها؟')){S.subjects.filter(s=>s.id===id).forEach(s=>s.lecs.forEach(l=>{fdel(l.id);fdel('ann_'+l.id)}));S.subjects=S.subjects.filter(s=>s.id!==id);save();render()}}
 let pend=null;
 function addLecSheet(){
   pend=null;
@@ -296,13 +303,13 @@ function saveLec(){
   if(t)l.text=t.slice(0,30000);
   S.subjects.find(x=>x.id===subj).lecs.push(l);save();closeSh();render();
 }
-function delLec(id){const s=S.subjects.find(x=>x.id===subj);s.lecs=s.lecs.filter(l=>l.id!==id);fdel(id);save();render()}
+function delLec(id){const s=S.subjects.find(x=>x.id===subj);s.lecs=s.lecs.filter(l=>l.id!==id);fdel(id);fdel('ann_'+id);save();render()}
 const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
 let VW={tok:0};
 async function openF(id){
   let l;S.subjects.forEach(x=>x.lecs.forEach(y=>{if(y.id===id)l=y}));
   if(VW.url)URL.revokeObjectURL(VW.url);
-  $('#vtr').style.display='none';$('#vex').style.display='';
+  $('#vtr').style.display='none';$('#vex').style.display='';$('#vtools').style.display='none';
   if(l.type==='txt'){
     VW={id,l,tok:VW.tok,sel:''};$('#vw').hidden=false;$('#vt').textContent=l.name;$('#vp').textContent='';
     $('#vz').style.display='none';$('#vex').style.display='none';$('#vtr').style.display='';
@@ -317,11 +324,12 @@ async function openF(id){
     const ok=await fetch('pdfjs/web/viewer.html').then(r=>r.ok).catch(()=>false);
     if(ok){
       VW.url=URL.createObjectURL(b);c.innerHTML='';
+      AN.items=(await fget('ann_'+id))||{};AN.undo=[];AN.id=id;AN.cur=null;AN.tool='none';
       const fr=document.createElement('iframe');
       fr.style.cssText='display:block;width:100%;height:100%;border:0;background:#fff';
-      fr.onload=()=>{try{const d=fr.contentDocument,st=d.createElement('style');st.textContent='#openFile,#secondaryOpenFile,#download,#secondaryDownload,#viewBookmark,#secondaryViewBookmark,#print,#secondaryPrint,#editorModeButtons,#editorModeSeparator{display:none!important}';d.head.appendChild(st);d.addEventListener('selectionchange',()=>{const t=String(fr.contentWindow.getSelection()).trim();if(t)VW.sel=t})}catch(e){}};
+      fr.onload=()=>{try{const d=fr.contentDocument,st=d.createElement('style');st.textContent='#openFile,#secondaryOpenFile,#download,#secondaryDownload,#viewBookmark,#secondaryViewBookmark,#print,#secondaryPrint,#editorModeButtons,#editorModeSeparator{display:none!important}';d.head.appendChild(st);d.addEventListener('selectionchange',()=>annSelChange(fr))}catch(e){}};
       fr.src='pdfjs/web/viewer.html?file='+encodeURIComponent(VW.url);
-      $('#vtr').style.display='';c.appendChild(fr);return;
+      $('#vtr').style.display='';$('#vtools').style.display='flex';annInit(fr);c.appendChild(fr);setTool('none');return;
     }
     $('#vz').style.display='';
   }
@@ -356,6 +364,7 @@ async function drawV(){
 }
 function zoomV(d){VW.zoom=Math.min(4,Math.max(.5,VW.zoom+d));drawV()}
 function closeV(){
+  annFlush();$('#vtools').style.display='none';
   $('#vw').hidden=true;if(VW.io)VW.io.disconnect();
   if(VW.url)URL.revokeObjectURL(VW.url);
   VW={tok:VW.tok};$('#vc').innerHTML='';
@@ -414,7 +423,7 @@ async function sched(n){
 async function cancelN(n){const ln=LN();if(ln)try{await ln.cancel({notifications:[{id:n.nid}]})}catch(e){}}
 function noteCard(n){
   const k=KINDS[n.kind]||KINDS.note,past=n.when&&new Date(n.when)<new Date();
-  return `<div class="card tap" ${n.done?'style="opacity:.55"':''}><div style="display:flex;gap:10px;align-items:center;min-width:0"><div class="ic">${k[0]}</div><div style="min-width:0"><b ${n.done?'style="text-decoration:line-through"':''}>${esc(n.title)}</b>${n.text?`<div class="mu" style="white-space:pre-wrap">${esc(n.text)}</div>`:''}${n.when?`<div class="mu" ${past&&!n.done?'style="color:var(--no)"':''}>🔔 ${esc(whenTxt(n))} · ${esc(leftTxt(n))}</div>`:''}</div></div><span><button class="x" onclick="doneNote('${n.id}')">${n.done?'↩️':'✅'}</button><button class="x" onclick="delNote('${n.id}')">🗑</button></span></div>`;
+  return `<div class="card tap" ${n.done?'style="opacity:.55"':''}><div style="display:flex;gap:10px;align-items:center;min-width:0"><div class="ic">${k[0]}</div><div style="min-width:0"><b ${n.done?'style="text-decoration:line-through"':''}>${esc(n.title)}</b>${n.text?`<div class="mu" style="white-space:pre-wrap">${esc(n.text)}</div>`:''}${n.when?`<div class="mu" ${past&&!n.done?'style="color:var(--no)"':''}>🔔 ${esc(whenTxt(n))} · ${esc(leftTxt(n))}</div>`:''}${n.img?`<img data-nid="${n.id}" onclick="openNoteImg('${n.id}')" style="display:block;width:100%;max-height:170px;object-fit:cover;border-radius:12px;margin-top:8px;background:var(--bd)">`:''}</div></div><span><button class="x" onclick="doneNote('${n.id}')">${n.done?'↩️':'✅'}</button><button class="x" onclick="delNote('${n.id}')">🗑</button></span></div>`;
 }
 function upNotes(){
   const up=S.notes.filter(n=>n.when&&!n.done&&new Date(n.when)>new Date()).sort((a,b)=>new Date(a.when)-new Date(b.when)).slice(0,3);
@@ -425,18 +434,20 @@ function vNotes(){
   return (a.length?a.map(noteCard).join(''):'<p class="mu">لا توجد ملاحظات. أضف امتحاناً أو واجباً مع تنبيه بالوقت.</p>')+`<button class="fab" onclick="addNoteSheet()">＋ ملاحظة</button>`;
 }
 function addNoteSheet(){
-  openSh(`<h3>ملاحظة جديدة</h3>
+  npend=null;openSh(`<h3>ملاحظة جديدة</h3>
   <input id="nt" placeholder="العنوان (إجباري) مثال: امتحان الفيزياء" oninput="$('#nsv').disabled=!this.value.trim()">
   <select id="nk">${Object.entries(KINDS).map(([k,v])=>`<option value="${k}">${v[0]} ${v[1]}</option>`).join('')}</select>
   <textarea id="nx" placeholder="تفاصيل (اختياري)"></textarea>
   <label class="mu">موعد التنبيه (اختياري)</label><input id="nw" type="datetime-local">
   <select id="nb2"><option value="0">التنبيه في الوقت نفسه</option><option value="15">قبل 15 دقيقة</option><option value="60">قبل ساعة</option><option value="1440">قبل يوم</option><option value="2880">قبل يومين</option></select>
+  <label class="sb filepick">📷 إضافة صورة (من الكاميرا أو المعرض)<input type="file" accept="image/*" hidden onchange="pickNImg(this)"></label><div id="nimgp"></div>
   <p class="err" id="ne"></p>
   <div class="row"><button class="pb" id="nsv" onclick="saveNote()" disabled>حفظ</button><button class="sb" onclick="closeSh()">إلغاء</button></div>`);
 }
 async function saveNote(){
   const title=$('#nt').value.trim();if(!title){$('#ne').textContent='العنوان مطلوب.';return}
   const w=$('#nw').value,n={id:uid(),nid:Math.floor(Math.random()*2e9)+1,title,kind:$('#nk').value,text:$('#nx').value.trim(),when:w,before:+$('#nb2').value};
+  if(npend){try{await fput('nimg_'+n.id,await shrinkImg(npend));n.img=true}catch(e){}}
   S.notes.push(n);save();closeSh();render();
   if(w){const r=await sched(n);
     if(r==='denied')alert('لم يتم السماح بالإشعارات. فعّلها من إعدادات الهاتف ← التطبيقات ← دراستي ← الإشعارات.');
@@ -444,7 +455,31 @@ async function saveNote(){
     else if(r==='err')alert('تعذر ضبط التنبيه.');}
 }
 async function doneNote(id){const n=S.notes.find(x=>x.id===id);n.done=!n.done;save();render();if(n.done)await cancelN(n);else if(n.when)await sched(n)}
-async function delNote(id){const n=S.notes.find(x=>x.id===id);S.notes=S.notes.filter(x=>x.id!==id);save();render();await cancelN(n)}
+async function delNote(id){const n=S.notes.find(x=>x.id===id);fdel('nimg_'+id);if(NIMG[id]){URL.revokeObjectURL(NIMG[id]);delete NIMG[id]}S.notes=S.notes.filter(x=>x.id!==id);save();render();await cancelN(n)}
+
+let npend=null,nurl=null;const NIMG={};
+function shrinkImg(f){return new Promise(res=>{try{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>res(b||f),'image/jpeg',.85)};im.onerror=()=>{URL.revokeObjectURL(u);res(f)};im.src=u}catch(e){res(f)}})}
+function pickNImg(i){
+  npend=i.files[0]||null;if(nurl){URL.revokeObjectURL(nurl);nurl=null}
+  const p=$('#nimgp');if(!npend){p.innerHTML='';return}
+  nurl=URL.createObjectURL(npend);
+  p.innerHTML=`<div class="card" style="display:flex;gap:10px;align-items:center"><img src="${nurl}" style="width:64px;height:64px;object-fit:cover;border-radius:10px"><span class="mu" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(npend.name)}</span><button class="x" onclick="pickNImg({files:[]})">✕</button></div>`;
+}
+async function loadNoteImgs(){
+  for(const im of document.querySelectorAll('img[data-nid]')){
+    const id=im.dataset.nid;
+    if(!NIMG[id]){const b=await fget('nimg_'+id);if(!b)continue;NIMG[id]=URL.createObjectURL(b)}
+    im.src=NIMG[id];
+  }
+}
+async function openNoteImg(id){
+  const n=S.notes.find(x=>x.id===id),b=await fget('nimg_'+id);if(!n||!b)return;
+  if(VW.url)URL.revokeObjectURL(VW.url);
+  VW={id,l:{type:'img'},b,zoom:1,tok:VW.tok,sel:''};
+  $('#vtr').style.display='none';$('#vex').style.display='none';$('#vtools').style.display='none';$('#vz').style.display='';
+  $('#vw').hidden=false;$('#vt').textContent=n.title;$('#vp').textContent='';
+  const c=$('#vc');c.onscroll=null;await drawV();
+}
 
 /* ---------- quiz ---------- */
 function vQuiz(){
@@ -472,6 +507,123 @@ function pick(i,j){
   $('#w'+i).textContent=q.why||'';
   const d=Q.filter(x=>x.done).length;
   $('#sc').textContent=d===Q.length?`النتيجة النهائية: ${score} من ${Q.length} (${Math.round(score*100/Q.length)}%)`:`النتيجة: ${score} من ${d} — المتبقي ${Q.length-d}`;
+}
+
+/* ---------- أدوات التأشير على PDF ---------- */
+let AN={tool:'none',c:'#facc15',picked:0,items:{},undo:[],raf:{},t:0,id:null,cur:null};
+const annFrame=()=>document.querySelector('#vc iframe');
+const annDoc=()=>{try{const f=annFrame();return f&&f.contentDocument}catch(e){return null}};
+function annSave(){clearTimeout(AN.t);AN.t=setTimeout(annFlush,500)}
+function annFlush(){clearTimeout(AN.t);if(AN.id)fput('ann_'+AN.id,AN.items)}
+function setTool(t){
+  AN.tool=t;if(!AN.picked)AN.c=t==='pen'?'#ef4444':'#facc15';
+  document.querySelectorAll('#vtools [data-tl]').forEach(b=>b.classList.toggle('on',b.dataset.tl===t));
+  annModes();renderSw();
+  if(t!=='none')toast(t==='er'?'الممحاة: المس الخط لحذفه':'لتحريك الصفحة أو تكبيرها اضغط ✋');
+}
+function setColor(c){AN.c=c;AN.picked=1;renderSw()}
+function renderSw(){document.querySelectorAll('#vtools .sw').forEach(b=>b.classList.toggle('on',b.dataset.c===AN.c))}
+function annModes(){const d=annDoc();if(!d)return;d.querySelectorAll('.annc').forEach(cv=>{const on=AN.tool!=='none';cv.style.pointerEvents=on?'auto':'none';cv.style.touchAction=on?'none':'auto'})}
+function annInit(fr){
+  let tries=0;
+  const t=setInterval(()=>{
+    let A;try{A=fr.contentWindow.PDFViewerApplication}catch(e){}
+    if(A&&A.eventBus&&A.pdfViewer){
+      clearInterval(t);
+      A.eventBus.on('pagerendered',e=>{if(e.source&&e.source.div)annAttach(e.source.div,e.pageNumber)});
+      (A.pdfViewer._pages||[]).forEach(pv=>{if(pv.renderingState===3&&pv.div)annAttach(pv.div,pv.id)});
+    }else if(++tries>150)clearInterval(t);
+  },100);
+}
+function annAttach(div,n){
+  let cv=div.querySelector('.annc');
+  if(!cv){
+    cv=div.ownerDocument.createElement('canvas');cv.className='annc';cv.dataset.p=n;
+    cv.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;z-index:7;mix-blend-mode:multiply;pointer-events:none';
+    div.appendChild(cv);
+    cv.addEventListener('pointerdown',e=>annDown(e,cv,n));
+    cv.addEventListener('pointermove',e=>annMove(e,cv,n));
+    cv.addEventListener('pointerup',e=>annUp(e,cv,n));
+    cv.addEventListener('pointercancel',e=>annUp(e,cv,n));
+  }
+  annModes();annDraw(n);
+}
+function annDraw(n){
+  const d=annDoc();if(!d)return;
+  const div=d.querySelector(`.page[data-page-number="${n}"]`),cv=div&&div.querySelector('.annc');if(!cv)return;
+  const dpr=d.defaultView.devicePixelRatio||1,W=Math.round(div.clientWidth*dpr),H=Math.round(div.clientHeight*dpr);
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+  const x=cv.getContext('2d');x.clearRect(0,0,W,H);x.lineCap='round';x.lineJoin='round';
+  (AN.items[n]||[]).forEach(it=>{
+    if(it.t==='hl'){x.globalAlpha=.4;x.fillStyle=it.c;it.r.forEach(r=>x.fillRect(r[0]*W,r[1]*H,r[2]*W,r[3]*H))}
+    else if(it.t==='ul'){x.globalAlpha=1;x.strokeStyle=it.c;x.lineWidth=Math.max(2,W*.0035);it.r.forEach(r=>{x.beginPath();x.moveTo(r[0]*W,(r[1]+r[3])*H);x.lineTo((r[0]+r[2])*W,(r[1]+r[3])*H);x.stroke()})}
+    else{x.globalAlpha=it.t==='hp'?.35:1;x.strokeStyle=it.c;x.lineWidth=it.w*W;x.beginPath();it.p.forEach((q,i)=>i?x.lineTo(q[0]*W,q[1]*H):x.moveTo(q[0]*W,q[1]*H));if(it.p.length===1)x.lineTo(it.p[0][0]*W+.1,it.p[0][1]*H);x.stroke()}
+  });
+  x.globalAlpha=1;
+}
+const annDrawSoon=n=>{if(AN.raf[n])return;AN.raf[n]=1;requestAnimationFrame(()=>{AN.raf[n]=0;annDraw(n)})};
+function annXY(e,cv){const b=cv.getBoundingClientRect();return[Math.min(1,Math.max(0,(e.clientX-b.left)/b.width)),Math.min(1,Math.max(0,(e.clientY-b.top)/b.height)),b.width,b.height]}
+function annDown(e,cv,n){
+  if(AN.tool==='none')return;e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  const[x,y,W,H]=annXY(e,cv);AN.items[n]=AN.items[n]||[];
+  if(AN.tool==='er'){AN.cur={n,list:[]};annErase(n,x,y,W,H);return}
+  const it={id:uid(),t:AN.tool,c:AN.c,w:AN.tool==='pen'?.0045:.03,p:[[+x.toFixed(4),+y.toFixed(4)]]};
+  AN.items[n].push(it);AN.cur={n,it,last:[x,y]};annDrawSoon(n);
+}
+function annMove(e,cv,n){
+  if(!AN.cur||AN.cur.n!==n)return;e.preventDefault();
+  const[x,y,W,H]=annXY(e,cv);
+  if(AN.tool==='er'){annErase(n,x,y,W,H);return}
+  const l=AN.cur.last;if(Math.hypot((x-l[0])*W,(y-l[1])*H)<2)return;
+  AN.cur.it.p.push([+x.toFixed(4),+y.toFixed(4)]);AN.cur.last=[x,y];annDrawSoon(n);
+}
+function annUp(){
+  const c=AN.cur;AN.cur=null;if(!c)return;
+  if(c.list){if(c.list.length)AN.undo.push({op:'dels',list:c.list})}
+  else AN.undo.push({op:'add',list:[{n:c.n,id:c.it.id}]});
+  annSave();
+}
+function segD(px,py,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let t=l?((px-a[0])*dx+(py-a[1])*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(px-(a[0]+t*dx),py-(a[1]+t*dy))}
+function annHit(it,x,y,W,H){
+  const px=x*W,py=y*H;
+  if(it.t==='hl'||it.t==='ul')return it.r.some(r=>px>=r[0]*W-6&&px<=(r[0]+r[2])*W+6&&py>=r[1]*H-6&&py<=(r[1]+r[3])*H+6);
+  const rad=Math.max(14,it.w*W/2+8),P=it.p.map(q=>[q[0]*W,q[1]*H]);
+  if(P.length===1)return Math.hypot(px-P[0][0],py-P[0][1])<rad;
+  for(let i=1;i<P.length;i++)if(segD(px,py,P[i-1],P[i])<rad)return true;
+  return false;
+}
+function annErase(n,x,y,W,H){
+  const a=AN.items[n]||[];
+  for(let i=a.length-1;i>=0;i--)if(annHit(a[i],x,y,W,H)){AN.cur.list.push({n,it:a[i],i});a.splice(i,1);annDrawSoon(n)}
+}
+function undoAnn(){
+  const u=AN.undo.pop();if(!u){toast('لا يوجد ما يمكن التراجع عنه');return}
+  if(u.op==='add')u.list.forEach(d=>{const a=AN.items[d.n]||[],i=a.findIndex(x=>x.id===d.id);if(i>=0)a.splice(i,1);annDraw(d.n)});
+  else u.list.slice().reverse().forEach(d=>{(AN.items[d.n]=AN.items[d.n]||[]).splice(d.i,0,d.it);annDraw(d.n)});
+  annSave();
+}
+function annSelChange(fr){
+  const sel=fr.contentWindow.getSelection(),t=String(sel).trim();
+  if(!t||!sel.rangeCount)return;VW.sel=t;
+  const d=fr.contentDocument,pages=[...d.querySelectorAll('.page')],by={};
+  [...sel.getRangeAt(0).getClientRects()].forEach(r=>{
+    if(r.width<2||r.height<2)return;
+    const mx=r.left+r.width/2,my=r.top+r.height/2,pg=pages.find(p=>{const b=p.getBoundingClientRect();return mx>=b.left&&mx<=b.right&&my>=b.top&&my<=b.bottom});
+    if(!pg)return;const b=pg.getBoundingClientRect();
+    if(r.height>b.height*.1||r.width>b.width*.99)return;
+    const n=+pg.dataset.pageNumber;
+    (by[n]=by[n]||[]).push([+((r.left-b.left)/b.width).toFixed(4),+((r.top-b.top)/b.height).toFixed(4),+(r.width/b.width).toFixed(4),+(r.height/b.height).toFixed(4)]);
+  });
+  VW.selNorm=by;
+}
+function annSel(kind){
+  const sn=VW.selNorm;
+  if(!sn||!Object.keys(sn).length){toast('حدد نصاً أولاً (اضغط مطولاً على كلمة ثم اسحب) ثم اضغط الأداة');return}
+  const added=[],col=(kind==='ul'&&!AN.picked)?'#ef4444':AN.c;
+  Object.keys(sn).forEach(n=>{const it={id:uid(),t:kind,c:col,r:sn[n]};(AN.items[n]=AN.items[n]||[]).push(it);added.push({n:+n,id:it.id});annDraw(+n)});
+  AN.undo.push({op:'add',list:added});annSave();
+  try{annFrame().contentWindow.getSelection().removeAllRanges()}catch(e){}
+  VW.selNorm=null;
 }
 
 /* ---------- ترجمة داخل المحاضرة ---------- */
@@ -532,17 +684,31 @@ function goBack(){
   if(tab!=='home'){go('home');return true}
   return false;
 }
-(function(){
+function histBack(){
+  try{
+    history.replaceState({r:1},'');history.pushState({r:2},'');
+    window.addEventListener('popstate',()=>{
+      if(goBack()){history.pushState({r:2},'');return}
+      if(Date.now()-exitArm<2000)return;
+      exitArm=Date.now();toast('اضغط مرة أخرى للخروج');history.pushState({r:2},'');
+    });
+  }catch(e){}
+}
+function setupBack(){
   const cap=window.Capacitor;
   if(!(cap&&cap.isNativePlatform&&cap.isNativePlatform()))return;
-  const App=cap.registerPlugin('App');
-  App.addListener('backButton',()=>{
-    if(goBack())return;
-    if(Date.now()-exitArm<2000)App.exitApp();
-    else{exitArm=Date.now();toast('اضغط مرة أخرى للخروج')}
-  });
-  App.addListener('appStateChange',st=>{if(!st.isActive)save()});
-})();
+  try{
+    const App=cap.registerPlugin('App');
+    const onBack=()=>{
+      if(goBack())return;
+      if(Date.now()-exitArm<2000){try{App.exitApp()}catch(e){}}
+      else{exitArm=Date.now();toast('اضغط مرة أخرى للخروج')}
+    };
+    const p=App.addListener('backButton',onBack);if(p&&p.catch)p.catch(histBack);
+    const q=App.addListener('appStateChange',st=>{if(!st.isActive){save();annFlush()}});if(q&&q.catch)q.catch(()=>{});
+  }catch(e){histBack()}
+}
 
 render();
+try{setupBack()}catch(e){}
 </script></body></html>
