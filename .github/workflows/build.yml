@@ -21,7 +21,19 @@ jobs:
           if [ -f index.html ]; then cp index.html www/; fi
           test -f www/index.html
           cp node_modules/pdfjs-dist/build/pdf.min.js node_modules/pdfjs-dist/build/pdf.worker.min.js www/
+      - name: Download PDF.js viewer
+        run: |
+          curl -fL -o pdfjs.zip https://github.com/mozilla/pdf.js/releases/download/v3.11.174/pdfjs-3.11.174-legacy-dist.zip
+          mkdir -p www/pdfjs
+          unzip -q pdfjs.zip -d www/pdfjs
+          test -f www/pdfjs/web/viewer.html
       - run: npx cap add android
+      - name: Add notification permissions
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          for P in POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM RECEIVE_BOOT_COMPLETED; do
+            grep -q "android.permission.$P" $M || sed -i "s#<application#<uses-permission android:name=\"android.permission.$P\" />\n    <application#" $M
+          done
       - run: npx cap sync android
       - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
