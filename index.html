@@ -58,24 +58,31 @@ nav button{font-size:10px}nav button span{font-size:19px}
 .filepick{display:block;text-align:center;margin:8px 0;cursor:pointer}
 .hero h2{font-size:21px;line-height:1.6;margin:0 0 6px}
 .credit{text-align:center;color:var(--mu);font-size:11px;margin:28px 0 4px}
-.tile:last-child{grid-column:span 2}
+.tile:last-child{grid-column:auto}
 #vw{position:fixed;inset:0;z-index:25;background:#525659;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
 #vw[hidden]{display:none}
 #vb{display:flex;align-items:center;gap:8px;background:var(--cd);color:var(--tx);padding:8px 12px;border-bottom:1px solid var(--bd)}
 #vt{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #vc{flex:1;overflow:auto;direction:ltr;position:relative;padding-bottom:env(safe-area-inset-bottom,0px)}
+.gl{display:flex;flex-wrap:wrap;gap:10px 8px;line-height:1.3}
+.wd{display:inline-flex;flex-direction:column;align-items:center;text-align:center}
+.wd small{color:var(--pr);font-size:13px;font-weight:700;min-height:1.2em}
+.wd b{font-weight:500;font-size:15px}
+.rd{background:var(--cd);color:var(--tx);margin:8px;padding:14px;border-radius:12px;white-space:pre-wrap;line-height:1.9;direction:rtl;user-select:text;-webkit-user-select:text}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + env(safe-area-inset-bottom,0px));background:#222;color:#fff;padding:10px 16px;border-radius:20px;z-index:40;display:none;font-size:14px;max-width:85%;text-align:center}
+header{justify-content:flex-start;gap:8px}
 </style></head><body>
-<header><span id="ttl">دراستي</span></header>
+<header><button id="hb" class="x" style="color:#fff;font-size:22px;display:none" onclick="goBack()">→</button><span id="ttl">دراستي</span></header>
 <main id="main"></main>
-<div id="vw" hidden><div id="vb"><button class="x" onclick="closeV()">✕</button><span id="vt"></span><span id="vp" class="mu"></span><span id="vz"><button class="x" onclick="zoomV(-.25)">➖</button><button class="x" onclick="zoomV(.25)">➕</button></span><button class="x" title="فتح بتطبيق آخر" onclick="openExt()">↗</button></div><div id="vc"></div></div>
+<div id="vw" hidden><div id="vb"><button class="x" onclick="closeV()">✕</button><span id="vt"></span><span id="vp" class="mu"></span><span id="vz"><button class="x" onclick="zoomV(-.25)">➖</button><button class="x" onclick="zoomV(.25)">➕</button></span><button class="x" id="vtr" title="ترجمة النص المحدد" onclick="trSel()" style="display:none">🌐</button><button class="x" title="الترجمات المحفوظة" onclick="showSaved()">📖</button><button class="x" id="vex" title="فتح بتطبيق آخر" onclick="openExt()">↗</button></div><div id="vc"></div></div>
 <div id="shw" hidden><div class="back" onclick="closeSh()"></div><div class="sheet" id="shc"></div></div>
+<div id="toast"></div>
 <nav>
 <button data-t="home" onclick="go('home')"><span>🏠</span>الرئيسية</button>
 <button data-t="lec" onclick="go('lec')"><span>📚</span>المحاضرات</button>
 <button data-t="sch" onclick="go('sch')"><span>🗓️</span>الجدول</button>
 <button data-t="quiz" onclick="go('quiz')"><span>📝</span>اختبار</button>
 <button data-t="notes" onclick="go('notes')"><span>📌</span>الملاحظات</button>
-<button data-t="tr" onclick="go('tr')"><span>🌐</span>ترجمة</button>
 </nav>
 <script>
 const $=s=>document.querySelector(s);
@@ -90,16 +97,16 @@ const fget=id=>idb.then(d=>new Promise(res=>{const q=d.transaction('f').objectSt
 const fdel=async id=>{(await idb).transaction('f','readwrite').objectStore('f').delete(id)};
 const uid=()=>Math.random().toString(36).slice(2,9);
 let tab='home',subj=null,ai,Q=[],score=0,sumText='';
-const T={home:'الرئيسية',lec:'المحاضرات',sch:'الجدول الأسبوعي',quiz:'اختبار تلقائي',notes:'الملاحظات',tr:'الترجمة'};
+const T={home:'الرئيسية',lec:'المحاضرات',sch:'الجدول الأسبوعي',quiz:'اختبار تلقائي',notes:'الملاحظات',};
 const DAYS=['السبت','الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة'];
 const LANGS=['العربية','English','Türkçe','Français','Deutsch','Español','فارسی'];
 
 function go(t){tab=t;if(t==='lec')subj=null;render();window.scrollTo(0,0)}
 function render(){
-  $('#ttl').textContent=T[tab];
+  $('#ttl').textContent=T[tab];$('#hb').style.display=tab==='home'?'none':'';
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
-  $('#main').innerHTML=({home:vHome,lec:vLec,sch:vSch,quiz:vQuiz,notes:vNotes,tr:vTr})[tab]();
-  if(tab==='quiz')fillLec('q');if(tab==='tr')fillLec('t');
+  $('#main').innerHTML=({home:vHome,lec:vLec,sch:vSch,quiz:vQuiz,notes:vNotes})[tab]();
+  if(tab==='quiz')fillLec('q');
 }
 
 /* ---------- AI helpers ---------- */
@@ -242,7 +249,7 @@ function openSubj(id){subj=id;tab='lec';render();window.scrollTo(0,0)}
 function vHome(){
   const nl=S.subjects.reduce((a,s)=>a+s.lecs.length,0),d=DAYS[(new Date().getDay()+1)%7];
   const td=S.sched.filter(x=>x.day===d).sort((a,b)=>a.from.localeCompare(b.from));
-  const act=[['lec','📚','المحاضرات','#6366f1,#8b5cf6'],['sch','🗓️','الجدول','#0ea5e9,#38bdf8'],['quiz','📝','اختبار','#f59e0b,#fb923c'],['notes','📌','الملاحظات','#ef4444,#f97316'],['tr','🌐','ترجمة','#ec4899,#f472b6']];
+  const act=[['lec','📚','المحاضرات','#6366f1,#8b5cf6'],['sch','🗓️','الجدول','#0ea5e9,#38bdf8'],['quiz','📝','اختبار','#f59e0b,#fb923c'],['notes','📌','الملاحظات','#ef4444,#f97316']];
   return `<div class="hero"><h2>احفظ محاضراتك وابدأ بالاختبار والترجمة</h2><p>${d} · ${td.length?`لديك ${td.length} محاضرة اليوم`:'لا توجد محاضرات اليوم'}</p>
   <div class="stats"><div><b>${S.subjects.length}</b>مواد</div><div><b>${nl}</b>محاضرات</div><div><b>${S.sched.length}</b>حصص أسبوعية</div></div></div>
   <div class="grid">${act.map(a=>`<button class="tile" style="background:linear-gradient(135deg,${a[3]})" onclick="go('${a[0]}')"><span>${a[1]}</span>${a[2]}</button>`).join('')}</div>
@@ -262,7 +269,7 @@ function vLec(){
   const s=S.subjects.find(x=>x.id===subj);
   if(!s){subj=null;return vLec()}
   return `<button class="lk" onclick="subj=null;render()">→ كل المواد</button><h3>${esc(s.name)}</h3>`+
-  (s.lecs.length?s.lecs.map(l=>`<div class="card tap"><div style="display:flex;gap:10px;align-items:center"><div class="ic">${l.type==='pdf'?'📄':l.type==='img'?'🖼️':'📝'}</div><div><b>${esc(l.name)}</b><div class="mu">${l.text?'✓ جاهزة للاختبار والترجمة':'سيتم استخراج النص عند الحاجة'}</div></div></div><span>${l.type!=='txt'?`<button class="x" onclick="openF('${l.id}')">👁</button>`:''}<button class="x" onclick="delLec('${l.id}')">🗑</button></span></div>`).join(''):'<p class="mu">لا توجد محاضرات في هذه المادة.</p>')+
+  (s.lecs.length?s.lecs.map(l=>`<div class="card tap"><div style="display:flex;gap:10px;align-items:center"><div class="ic">${l.type==='pdf'?'📄':l.type==='img'?'🖼️':'📝'}</div><div><b>${esc(l.name)}</b><div class="mu">${l.text?'✓ جاهزة للاختبار':'سيتم استخراج النص عند الحاجة'}</div></div></div><span><button class="x" onclick="openF('${l.id}')">👁</button>${l.trans&&l.trans.length?`<button class="x" onclick="showSaved('${l.id}')">📖${l.trans.length}</button>`:''}<button class="x" onclick="delLec('${l.id}')">🗑</button></span></div>`).join(''):'<p class="mu">لا توجد محاضرات في هذه المادة.</p>')+
   `<button class="fab" onclick="addLecSheet()">＋ محاضرة</button>`;
 }
 function addSubSheet(){openSh(`<h3>مادة جديدة</h3><input id="ns" placeholder="اسم المادة (إجباري)" oninput="$('#nb').disabled=!this.value.trim()"><div class="row"><button class="pb" id="nb" onclick="addSub()" disabled>إضافة</button><button class="sb" onclick="closeSh()">إلغاء</button></div>`);setTimeout(()=>$('#ns')&&$('#ns').focus(),50)}
@@ -294,9 +301,15 @@ const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r
 let VW={tok:0};
 async function openF(id){
   let l;S.subjects.forEach(x=>x.lecs.forEach(y=>{if(y.id===id)l=y}));
-  const b=await fget(id);if(!b){alert('الملف غير موجود.');return}
   if(VW.url)URL.revokeObjectURL(VW.url);
-  VW={id,l,b,zoom:1,tok:VW.tok,doc:null,io:null,url:null};
+  $('#vtr').style.display='none';$('#vex').style.display='';
+  if(l.type==='txt'){
+    VW={id,l,tok:VW.tok,sel:''};$('#vw').hidden=false;$('#vt').textContent=l.name;$('#vp').textContent='';
+    $('#vz').style.display='none';$('#vex').style.display='none';$('#vtr').style.display='';
+    const c0=$('#vc');c0.onscroll=null;c0.innerHTML=`<div class="rd" dir="auto">${esc(l.text)}</div>`;return;
+  }
+  const b=await fget(id);if(!b){alert('الملف غير موجود.');return}
+  VW={id,l,b,zoom:1,tok:VW.tok,doc:null,io:null,url:null,sel:''};
   $('#vw').hidden=false;$('#vt').textContent=l.name;$('#vp').textContent='';
   const c=$('#vc');c.innerHTML='<p class="mu" style="padding:16px;color:#fff">جارٍ التحميل…</p>';c.onscroll=null;
   $('#vz').style.display=l.type==='pdf'?'none':'';
@@ -306,9 +319,9 @@ async function openF(id){
       VW.url=URL.createObjectURL(b);c.innerHTML='';
       const fr=document.createElement('iframe');
       fr.style.cssText='display:block;width:100%;height:100%;border:0;background:#fff';
-      fr.onload=()=>{try{const d=fr.contentDocument,st=d.createElement('style');st.textContent='#openFile,#secondaryOpenFile,#download,#secondaryDownload,#viewBookmark,#secondaryViewBookmark,#print,#secondaryPrint,#editorModeButtons,#editorModeSeparator{display:none!important}';d.head.appendChild(st)}catch(e){}};
+      fr.onload=()=>{try{const d=fr.contentDocument,st=d.createElement('style');st.textContent='#openFile,#secondaryOpenFile,#download,#secondaryDownload,#viewBookmark,#secondaryViewBookmark,#print,#secondaryPrint,#editorModeButtons,#editorModeSeparator{display:none!important}';d.head.appendChild(st);d.addEventListener('selectionchange',()=>{const t=String(fr.contentWindow.getSelection()).trim();if(t)VW.sel=t})}catch(e){}};
       fr.src='pdfjs/web/viewer.html?file='+encodeURIComponent(VW.url);
-      c.appendChild(fr);return;
+      $('#vtr').style.display='';c.appendChild(fr);return;
     }
     $('#vz').style.display='';
   }
@@ -461,27 +474,75 @@ function pick(i,j){
   $('#sc').textContent=d===Q.length?`النتيجة النهائية: ${score} من ${Q.length} (${Math.round(score*100/Q.length)}%)`:`النتيجة: ${score} من ${d} — المتبقي ${Q.length-d}`;
 }
 
-/* ---------- translate ---------- */
-function vTr(){
-  const o=LANGS.map(x=>`<option>${x}</option>`).join('');
-  return `<textarea id="ti" placeholder="اكتب أو الصق النص المراد ترجمته"></textarea>
-  <div class="row"><select id="tf"><option value="auto">من: تلقائي</option>${o}</select><select id="tg">${o}</select></div>
-  <div class="row"><button class="pb" id="tb" onclick="doTr()">ترجمة</button></div>
-  <div class="card out mu" id="tout">ستظهر الترجمة هنا.</div>
-  <details class="card"><summary>ترجمة جزء من محاضرة</summary>${lecSel('t')}<button class="sb" onclick="useLec()">استخدام نص المحاضرة</button></details>`;
+/* ---------- ترجمة داخل المحاضرة ---------- */
+document.addEventListener('selectionchange',()=>{if(VW.l&&VW.l.type==='txt'){const t=String(getSelection()).trim();if(t)VW.sel=t}});
+function toast(m){const e=$('#toast');e.textContent=m;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2800)}
+function findLec(id){let l;S.subjects.forEach(x=>x.lecs.forEach(y=>{if(y.id===id)l=y}));return l}
+function glossHtml(c){
+  if(!c.gl)return '<p class="mu">النص طويل، عُرضت الترجمة الكاملة فقط. حدد أقل من 40 كلمة لتظهر ترجمة كل كلمة.</p>';
+  return `<div class="gl" dir="${isAr(c.src)?'rtl':'ltr'}">${c.gl.map(g=>`<span class="wd"><small>${esc(g[1])}</small><b>${esc(g[0])}</b></span>`).join('')}</div>`;
 }
-async function doTr(){
-  const t=$('#ti').value.trim();if(!t)return;
-  const b=$('#tb'),o=$('#tout');b.disabled=true;o.textContent='جارٍ الترجمة…';
-  try{o.textContent=await translateText(t.slice(0,8000),$('#tg').value,$('#tf').value)}
-  catch(e){o.textContent=emsg(e)}
-  b.disabled=false;
+async function trSel(){
+  const t=(VW.sel||'').replace(/\s+/g,' ').trim().slice(0,600);
+  if(!t){toast('حدد نصاً داخل المحاضرة أولاً: اضغط مطولاً على كلمة ثم اسحب');return}
+  const to=isAr(t)?'English':'العربية';
+  openSh('<h3>الترجمة</h3><p class="mu">جارٍ الترجمة…</p>');
+  try{
+    const words=t.split(' '),full=await translateText(t,to,'auto');let gl=null;
+    if(words.length<=40){
+      gl=[];const cache={};
+      for(const w of words){
+        const k=w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu,'');
+        if(!k){gl.push([w,'']);continue}
+        const kk=k.toLowerCase();
+        if(!(kk in cache)){try{cache[kk]=words.length===1?full:await translateText(kk,to,'auto')}catch(e){cache[kk]=''}}
+        gl.push([w,cache[kk]]);
+      }
+    }
+    VW.cur={src:t,full,gl,to};showTr();
+  }catch(e){openSh(`<h3>الترجمة</h3><p class="err">${esc(emsg(e))}</p><div class="row"><button class="sb" onclick="closeSh()">إغلاق</button></div>`)}
 }
-async function useLec(){
-  fillLec('t');const l=curLec('t');if(!l)return;
-  try{$('#ti').value=(await getText(l)).slice(0,3000)}catch(e){$('#tout').textContent=emsg(e)}
+function showTr(){
+  const c=VW.cur;
+  openSh(`<h3>الترجمة</h3><div class="card">${glossHtml(c)}<p class="mu" style="margin:8px 0 0">ترجمة الكلمات بمعزل عن السياق</p></div>
+  <div class="card out" dir="${isAr(c.full)?'rtl':'ltr'}"><b>الترجمة الكاملة:</b>\n${esc(c.full)}</div>
+  <div class="row"><button class="pb" onclick="saveTr()">💾 حفظ في المحاضرة</button><button class="sb" onclick="closeSh()">إغلاق</button></div>`);
 }
+function saveTr(){
+  const l=VW.l;if(!l||!VW.cur)return;
+  l.trans=l.trans||[];l.trans.unshift({id:uid(),...VW.cur});save();closeSh();toast('تم الحفظ ✓');
+  if(tab==='lec')render();
+}
+function showSaved(id){
+  const l=findLec(id||VW.id);if(!l)return;
+  const a=l.trans||[];
+  openSh(`<h3>ترجماتي — ${esc(l.name)}</h3>`+(a.length?a.map(x=>`<div class="card">${glossHtml(x)}<div class="out" dir="${isAr(x.full)?'rtl':'ltr'}" style="margin-top:8px">${esc(x.full)}</div><div class="row"><button class="sb" onclick="delTr('${l.id}','${x.id}')">🗑 حذف</button></div></div>`).join(''):'<p class="mu">لا توجد ترجمات محفوظة بعد. حدد نصاً داخل المحاضرة واضغط 🌐.</p>')+`<div class="row"><button class="sb" onclick="closeSh()">إغلاق</button></div>`);
+}
+function delTr(lid,tid){const l=findLec(lid);l.trans=(l.trans||[]).filter(x=>x.id!==tid);save();showSaved(lid);if(tab==='lec')render()}
+
+/* ---------- زر الرجوع في أندرويد (والإيماءة) ---------- */
+let exitArm=0;
+function goBack(){
+  if(!$('#shw').hidden){closeSh();return true}
+  if(!$('#vw').hidden){
+    try{const A=$('#vc iframe').contentWindow.PDFViewerApplication;if(A&&A.pdfSidebar&&A.pdfSidebar.isOpen){A.pdfSidebar.close();return true}}catch(e){}
+    closeV();return true;
+  }
+  if(tab==='lec'&&subj){subj=null;render();return true}
+  if(tab!=='home'){go('home');return true}
+  return false;
+}
+(function(){
+  const cap=window.Capacitor;
+  if(!(cap&&cap.isNativePlatform&&cap.isNativePlatform()))return;
+  const App=cap.registerPlugin('App');
+  App.addListener('backButton',()=>{
+    if(goBack())return;
+    if(Date.now()-exitArm<2000)App.exitApp();
+    else{exitArm=Date.now();toast('اضغط مرة أخرى للخروج')}
+  });
+  App.addListener('appStateChange',st=>{if(!st.isActive)save()});
+})();
+
 render();
-document.addEventListener('change',e=>{if(e.target.id==='ts')fillLec('t')});
-setTimeout(()=>{if(tab==='tr')fillLec('t')},0);
 </script></body></html>
